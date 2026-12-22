@@ -1,11 +1,5 @@
 import type { JsonSchema } from "../../shared/provider.ts";
 
-/**
- * Turns a finished conversation into the English part of the ticket. The
- * identity fields (customer, site, serial, verification, contract level) are
- * filled by code from the lookups, not by the model, so they cannot be
- * invented.
- */
 export const TICKET_PROMPT = `You write the English part of a service ticket for CHS technicians.
 You receive: the full conversation (original language), transcripts and
 translations of voice notes, results from reading photos, and the case
@@ -116,6 +110,5 @@ export interface TicketDraftOutput {
   attachment_descriptions_en: string[];
   missing_info: string[];
   notes_for_dispatcher: string;
-  /** Optional: the model did not always have a description to give. */
   machine_description_en?: string;
 }

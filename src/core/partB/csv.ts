@@ -1,9 +1,3 @@
-/**
- * A small CSV reader. The night's files quote any field containing a comma
- * (the flag messages do), so splitting on "," would corrupt them; and adding a
- * CSV dependency for six files is not worth it.
- */
-
 export class CsvError extends Error {
   constructor(message: string) {
     super(message);
@@ -28,7 +22,6 @@ function splitRows(text: string): string[][] {
 
     if (quoted) {
       if (ch === '"') {
-        // "" inside a quoted field is one literal quote.
         if (text[i + 1] === '"') {
           cell += '"';
           i += 1;
@@ -63,11 +56,6 @@ function splitRows(text: string): string[][] {
   return rows;
 }
 
-/**
- * Parse a CSV and check that `required` columns are present, so that a file
- * with the wrong shape fails here with a readable message rather than
- * producing a report full of NaN.
- */
 export function parseCsv(text: string, label: string, required: string[]): CsvTable {
   const raw = splitRows(text).filter((row) => row.some((cell) => cell.trim() !== ""));
   const header = raw.shift();
@@ -103,7 +91,6 @@ export function requireText(row: Record<string, string>, column: string, label: 
   return value;
 }
 
-/** Empty cells are a real state in these files (a meter that reported nothing). */
 export function optionalNumber(row: Record<string, string>, column: string): number | null {
   const value = row[column];
   if (value === undefined || value === "") return null;

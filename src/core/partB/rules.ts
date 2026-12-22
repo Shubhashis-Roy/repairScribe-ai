@@ -1,39 +1,14 @@
 import type { Confidence, Owner, RuleId, Severity } from "./types.ts";
 
-/**
- * The rule table from Appendix 1 of the brief, in code.
- *
- * It lives here, not in a prompt, for two reasons: the cause and the owner for
- * a rule are facts about the business, not something to re-derive every night;
- * and a model that invents a cause is a model that sends the wrong team to the
- * wrong building. Step 2's AI writes the prose around these fields; it does not
- * choose them.
- */
-
 export interface RuleInfo {
   id: RuleId;
-  /** Appendix 1, "in plain words". */
   plain: string;
-  /** Severity as declared in Appendix 1. The flag file's own value wins. */
   declaredSeverity: Severity;
-  /**
-   * How specific the rule is about what went wrong. When two rules of equal
-   * severity hit the same meter, the more specific one is the headline:
-   * "running total is negative" says more than "running total went down".
-   */
   specificity: number;
-  /** Rules on the same meter that this one already accounts for. */
   explains: RuleId[];
   usualCause: string;
   defaultOwner: Owner;
   defaultConfidence: Confidence;
-  /**
-   * Set when the rule's usual cause is something decided when the meter was
-   * fitted: sensors crossed, a flow sensor in backwards, the wrong
-   * configuration loaded. The value names the history that would disprove it -
-   * a meter that measured correctly for weeks was not fitted wrong - so the
-   * triage can say "it worked before" instead of repeating the textbook cause.
-   */
   installationEvidence: "temperature" | "flow" | null;
 }
 

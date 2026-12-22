@@ -1,12 +1,5 @@
 import type { JsonSchema } from "../../shared/provider.ts";
 
-/**
- * The ONLY prompt that may state a visit time, and it runs only after a human
- * dispatcher has entered one. The time and ticket id are passed in and must
- * come back unchanged; the model is translating, not deciding.
- *
- * Placeholders: {{customer_language}}, {{ticket_id}}, {{approved_slot}}
- */
 export const CONFIRMATION_PROMPT = `Translate this service visit confirmation into {{customer_language}} for a
 WhatsApp message. Keep it short and polite.
 

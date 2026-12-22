@@ -3,15 +3,6 @@ import path from "node:path";
 import { getConfig, type Config } from "../shared/config.ts";
 import type { Ticket } from "./ticket.ts";
 
-/**
- * The dispatcher's work queue: a plain JSON file, one envelope per case.
- *
- * The ticket id lives on the envelope and not on the ticket, because
- * ticket_schema.json has no id field and because the id is ours to allocate -
- * never the model's. A counter in the same file keeps ids readable (CHS-0001)
- * and keeps them stable when a ticket is revised.
- */
-
 export type DispatcherState = "pending" | "approved" | "rejected";
 
 export interface TicketEnvelope {
@@ -20,10 +11,8 @@ export interface TicketEnvelope {
   created_at: string;
   updated_at: string;
   dispatcher_state: DispatcherState;
-  /** Set only by dispatcher.approveVisit. Nothing else may write a time. */
   confirmed_visit: string | null;
   dispatcher_name: string | null;
-  /** Why the dispatcher rejected it, when they did. */
   rejected_reason: string | null;
   ticket: Ticket;
 }
@@ -39,10 +28,8 @@ export interface Queue {
   list: () => TicketEnvelope[];
   findByTicketId: (ticketId: string) => TicketEnvelope | null;
   findByCaseId: (caseId: string) => TicketEnvelope | null;
-  /** One envelope per case: a revised ticket keeps its id. */
   upsert: (caseId: string, ticket: Ticket, now: Date) => TicketEnvelope;
   replace: (envelope: TicketEnvelope) => void;
-  /** Drops a case's ticket. Used when a conversation is started again. */
   remove: (caseId: string) => void;
   file: string;
 }
@@ -86,8 +73,6 @@ export function createQueue(config: Config = getConfig()): Queue {
       const existing = index >= 0 ? data.envelopes[index] : undefined;
 
       if (existing && index >= 0) {
-        // Once a human has acted on a ticket, later chatter does not silently
-        // rewrite what they approved or rejected.
         if (existing.dispatcher_state !== "pending") return existing;
 
         const updated: TicketEnvelope = { ...existing, ticket, updated_at: timestamp };
@@ -117,8 +102,6 @@ export function createQueue(config: Config = getConfig()): Queue {
       const data = read();
       const kept = data.envelopes.filter((entry) => entry.case_id !== caseId);
       if (kept.length === data.envelopes.length) return;
-      // next_number is deliberately not rewound: a ticket id, once shown to
-      // anyone, should never point at a different ticket later.
       write({ ...data, envelopes: kept });
     },
 

@@ -8,7 +8,6 @@ import {
 import { createNullLogger } from "../src/core/shared/logger.ts";
 import { apiError, fakeProvider, testConfig, textResult } from "./helpers/fakes.ts";
 
-// Sleeping is faked everywhere so retries and backoff cost no wall-clock time.
 function client(provider: ReturnType<typeof fakeProvider>, config = testConfig()) {
   const sleep = vi.fn(async () => undefined);
   const instance = createLlmClient({
@@ -77,7 +76,7 @@ describe("retries", () => {
     await expect(instance.generateText({ step: "chat", prompt: "hi" })).rejects.toBeInstanceOf(
       LLMUnavailableError,
     );
-    expect(provider.calls).toHaveLength(3); // first attempt + 2 retries
+    expect(provider.calls).toHaveLength(3);
   });
 
   it("honours a retry-after hint from the provider", async () => {
@@ -118,7 +117,6 @@ describe("structured output", () => {
       instance.generateStructured({ step: "ticket", prompt: "q", schema: SCHEMA }),
     ).resolves.toEqual({ answer: "7" });
 
-    // The correction turn must tell the model what was actually wrong.
     const second = provider.calls[1]!;
     const lastTurn = second.turns.at(-1)!;
     expect(lastTurn.role).toBe("user");
@@ -166,8 +164,6 @@ describe("fallback model", () => {
   });
 
   it("gives the fallback one request, not another retry loop", async () => {
-    // The fallback is usually the scarcer model. A busy one stays busy for
-    // longer than a backoff, and six tries at it is six of a daily quota.
     const provider = fakeProvider([apiError(503, "high demand")]);
     const { instance } = client(
       provider,
@@ -177,7 +173,6 @@ describe("fallback model", () => {
     await expect(instance.generateText({ step: "chat", prompt: "hi" })).rejects.toBeInstanceOf(
       LLMUnavailableError,
     );
-    // 3 on the step's model (first attempt + 2 retries), then exactly 1 more.
     expect(provider.calls).toHaveLength(4);
     expect(provider.calls.filter((call) => call.model === "stronger-model")).toHaveLength(1);
   });

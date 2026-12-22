@@ -1,10 +1,5 @@
 import type { JsonSchema } from "../../shared/provider.ts";
 
-/**
- * Reads a nameplate or controller photo. It reports only what is printed:
- * a half-read serial number is worse than no serial number, because the
- * lookup would silently match the wrong machine.
- */
 export const VISION_PROMPT = `You read photos sent by customers of an HVAC, chiller and compressed-air
 maintenance company. Photos are usually an equipment nameplate or a
 controller / display screen.

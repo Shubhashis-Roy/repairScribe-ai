@@ -29,7 +29,6 @@ describe("merging a meter's flag rows", () => {
     const only = cases[0];
     expect(only?.primaryRule).toBe("T2");
     expect(only?.alsoFlagged.map((f) => f.rule).sort()).toEqual(["E5", "F2"]);
-    // T2 already accounts for both, so neither becomes its own work order.
     expect(only?.alsoFlagged.every((f) => f.explainedByPrimary)).toBe(true);
   });
 
@@ -89,8 +88,6 @@ describe("linking on the night a flag started", () => {
   };
 
   it("does not link two flags that are both new tonight by their date alone", () => {
-    // Every flag raised tonight carries tonight's date, so sharing it is not
-    // evidence of anything.
     const a = meterCase({ meterId: "M1", ...sameNight, gatewayId: "GW-1", nightsInARow: 1 });
     const b = meterCase({ meterId: "M2", ...sameNight, gatewayId: "GW-8", installed: "2022-06-06", nightsInARow: 1 });
     expect(linkReasons(a, b)).toEqual([]);
@@ -115,8 +112,6 @@ describe("linking on the night a flag started", () => {
 
 describe("buildComponents", () => {
   it("never puts meters with different money outcomes in one group", () => {
-    // Same building, same rule, same gateway: everything links them except
-    // what the flag actually costs, and that is enough to keep them apart.
     const cases = [
       meterCase({ meterId: "M1", gatewayId: "GW-2", primaryRule: "U1", installed: "2024-01-01", firstFlaggedNight: "2026-11-22", nightsInARow: 5 }),
       meterCase({ meterId: "M2", gatewayId: "GW-2", primaryRule: "U1", installed: "2024-01-03", firstFlaggedNight: "2026-11-22", nightsInARow: 5 }),
@@ -183,8 +178,6 @@ describe("buildComponents", () => {
     ];
 
     const { components, calloutChecks } = buildComponents(cases, [callout], groupingOptions());
-    // Two meters, but the call-out is about this building and rule, so it is
-    // still the shared cause the dashboard is pointing at.
     expect(components.find((c) => c.meterIds.length === 2)?.sharedCause).toBe("probable");
     expect(calloutChecks.join(" ")).toContain("dashboard says 3 meters");
     expect(calloutChecks.join(" ")).toContain("M9");

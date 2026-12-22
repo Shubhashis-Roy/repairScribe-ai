@@ -1,34 +1,23 @@
-# dependencies
 /node_modules
 /.pnp
 .pnp.*
 
-# next.js
 /.next/
 /out/
 next-env.d.ts
 
-# production
 /build
 
-# testing
 /coverage
 
-# secrets
 .env
 .env*.local
 
-# runtime output: the folders are tracked (.gitkeep), their contents are not
 /data/*
 !/data/.gitkeep
 /logs/*
 !/logs/.gitkeep
 
-# recordings ARE committed: they are what lets a reviewer run the whole
-# project with LLM_MODE=replay, with no API key and no network. They hold a
-# sha256 of each attached file, never the bytes, and never a key.
-
-# misc
 .DS_Store
 *.pem
 npm-debug.log*
@@ -37,5 +26,4 @@ yarn-error.log*
 .vercel
 *.tsbuildinfo
 
-# Next.js regenerates this on every `next dev`
 AGENTS.md

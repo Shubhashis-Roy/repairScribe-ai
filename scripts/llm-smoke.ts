@@ -10,12 +10,6 @@ import {
   type LlmFile,
 } from "../src/core/shared/llm.ts";
 
-/**
- * Proves the multimodal path end to end against real files: one voice note and
- * one photo, two API calls. Mainly here to confirm that Gemini accepts
- * WhatsApp's Ogg/Opus audio without us transcoding it first.
- */
-
 const NAMEPLATE_SCHEMA: JsonSchema = {
   type: "object",
   properties: {

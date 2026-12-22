@@ -8,20 +8,6 @@ import type {
   ToolCall,
 } from "./provider.ts";
 
-/**
- * The only file that imports the Gemini SDK. It uses ai.models.generateContent
- * (the stateless Contents API) rather than ai.interactions, because we keep the
- * conversation ourselves: a request that fully describes itself is what makes
- * record/replay and the run log possible.
- *
- * Parts are read and written by hand rather than through response.text and
- * response.functionCalls. Those helpers drop the thoughtSignature that a
- * thinking model attaches to each functionCall part, and without it the next
- * request is rejected with "Function call is missing a thought_signature".
- * response.text also warns and returns only the text when the answer contains
- * function calls.
- */
-
 function toParts(turn: Extract<ChatTurn, { role: "user" }>): Part[] {
   const parts: Part[] = [];
   if (turn.text) parts.push({ text: turn.text });
@@ -42,9 +28,6 @@ function toContents(turns: ChatTurn[]): Content[] {
       case "user":
         return { role: "user", parts: toParts(turn) };
       case "model": {
-        // Same order and the same signatures we were given. A signature is
-        // tied to the exact part it came back on, so it is copied, never
-        // moved, edited or invented.
         const parts: Part[] = [];
         if (turn.text) {
           parts.push(
@@ -61,7 +44,6 @@ function toContents(turns: ChatTurn[]): Content[] {
         return { role: "model", parts };
       }
       case "tool":
-        // Tool output is sent back under the user role, one part per result.
         return {
           role: "user",
           parts: turn.results.map((result) => ({
@@ -81,11 +63,6 @@ interface ReadParts {
   textThoughtSignature?: string;
 }
 
-/**
- * Turns one candidate's parts into our shape. Thought parts are the model's
- * private reasoning: we do not show them to anyone and never send them back,
- * so their text is skipped.
- */
 function readParts(parts: Part[] | undefined): ReadParts {
   const texts: string[] = [];
   const toolCalls: ToolCall[] = [];
@@ -104,7 +81,6 @@ function readParts(parts: Part[] | undefined): ReadParts {
 
     if (typeof part.text === "string" && part.thought !== true) {
       texts.push(part.text);
-      // Keep the first one: it belongs to the text we are keeping.
       textThoughtSignature ??= part.thoughtSignature;
     }
   }
@@ -152,7 +128,6 @@ export function createGeminiProvider(apiKey: string): LlmProvider {
             ...(declarations
               ? {
                   tools: [{ functionDeclarations: declarations }],
-                  // We execute tools ourselves; the model only ever asks.
                   automaticFunctionCalling: { disable: true },
                 }
               : {}),

@@ -8,11 +8,6 @@ import { normalisePhone } from "@/src/core/partA/repo.ts";
 import { buildTranscript } from "@/src/core/partA/transcript.ts";
 import { badRequest, failed, ok } from "../../_lib/http.ts";
 
-/**
- * Everything the chat page shows: the conversation, and the internal view a
- * reviewer opens beside it. The ticket is in the response because the page
- * keeps it behind a panel marked "not visible to the customer".
- */
 export async function GET(request: Request): Promise<Response> {
   const phoneRaw = new URL(request.url).searchParams.get("phone");
   if (!phoneRaw?.trim()) return badRequest(`"phone" is required`);

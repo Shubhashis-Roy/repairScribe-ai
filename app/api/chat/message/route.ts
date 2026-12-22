@@ -10,11 +10,6 @@ import { normalisePhone } from "@/src/core/partA/repo.ts";
 import { readSampleFile, saveUpload } from "@/src/core/partA/uploads.ts";
 import { badRequest, failedPrivately, ok } from "../../_lib/http.ts";
 
-/**
- * One customer message. The route only turns a multipart form into the
- * InboundMessage the engine expects; every rule about what happens next -
- * size limits, verification, guardrails, the ticket - is in src/core.
- */
 export async function POST(request: Request): Promise<Response> {
   let form: FormData;
   try {
@@ -41,7 +36,6 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    // Serialised per case so a double-clicked send cannot overwrite state.
     const result = await withCaseLock(caseId, () => handleInbound(caseId, phone, message));
     return ok({
       replies: result.replies,
@@ -50,14 +44,10 @@ export async function POST(request: Request): Promise<Response> {
       guardrailBlocks: result.guardrailBlocks,
     });
   } catch (error) {
-    // The engine already answers an LLM failure with a fixed message, so
-    // reaching here means something lower down broke (the disk, usually).
-    // The customer still gets words written for them, never the error.
     return failedPrivately(error, fallbackMessage("ai_unavailable", replyLanguageFor(caseId)));
   }
 }
 
-/** So the apology is in the language we have been using with this customer. */
 function replyLanguageFor(caseId: string): string {
   try {
     return createCaseStore(getConfig()).load(caseId)?.replyLanguage ?? DEFAULT_LANGUAGE;
@@ -73,12 +63,9 @@ async function buildMessage(
 ): Promise<InboundMessage> {
   if (kind === "text") {
     const text = form.get("text");
-    // An empty message is not rejected here: core answers it with a fixed
-    // message, and that path is worth exercising from the UI.
     return { type: "text", text: typeof text === "string" ? text : "" };
   }
 
-  // The words typed next to the attachment. One WhatsApp message, not two.
   const captionRaw = form.get("text");
   const caption = typeof captionRaw === "string" && captionRaw.trim() ? captionRaw : undefined;
 
@@ -86,7 +73,6 @@ async function buildMessage(
   if (typeof sample === "string" && sample.trim()) {
     const found = readSampleFile(sample.trim());
     if (!found) throw new Error(`No sample file called "${sample}"`);
-    // Copied into the case's own folder, so every attachment has one home.
     const stored = saveUpload(caseId, found.name, found.bytes);
     return { type: kind, fileName: stored, bytes: found.bytes, ...(caption ? { caption } : {}) };
   }

@@ -6,8 +6,6 @@ export async function GET(): Promise<Response> {
   try {
     const envelopes = sortQueueForDispatcher(listQueue());
 
-    // Looked up here rather than stored on the ticket: the register is the
-    // source of truth, and a dispatcher should see it as it is now.
     const panels: Record<string, CustomerPanel> = {};
     for (const envelope of envelopes) {
       panels[envelope.ticket_id] = buildCustomerPanel(envelope);

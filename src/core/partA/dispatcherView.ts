@@ -3,20 +3,6 @@ import { createCaseStore, type CaseStore } from "./caseState.ts";
 import type { TicketEnvelope } from "./queue.ts";
 import { createRepo, type Repo } from "./repo.ts";
 
-/**
- * The customer panel the dispatcher sees beside a ticket.
- *
- * It exists because the ticket deliberately carries ids, not prose: a
- * dispatcher about to phone someone needs the name, the area and the access
- * notes, and looking up "C-1001" by hand on every call is how the wrong
- * person gets rung. Everything here is read from the register at display
- * time, so it is never stale and never travels through the model.
- *
- * INTERNAL ONLY. Nothing in this file may reach a customer: for an
- * unverified sender it is explicitly what they CLAIMED, which is exactly the
- * thing the assistant must not confirm back to them.
- */
-
 export interface PanelSite {
   site_id: string;
   name: string;
@@ -34,14 +20,12 @@ export interface PanelMachine {
 export interface CustomerPanel {
   verified: boolean;
   phone: string;
-  /** From the register. Null for an unverified sender: we have no record. */
   customer_id: string | null;
   company: string | null;
   contact_name: string | null;
   contact_role: string | null;
   site: PanelSite | null;
   machine: PanelMachine | null;
-  /** What an unverified sender said about themselves. Claims, not facts. */
   stated_name: string | null;
   stated_company: string | null;
   stated_site: string | null;
@@ -75,8 +59,6 @@ export function buildCustomerPanel(envelope: TicketEnvelope, deps: PanelDeps = {
     stated_site: state?.facts.siteStated ?? null,
   };
 
-  // An unverified sender has no record to show, and inventing one from their
-  // claims is the mistake this whole panel is meant to prevent.
   if (!ticket.customer_verified || !ticket.customer_id) return panel;
 
   const customer = repo.customerById(ticket.customer_id);
@@ -101,8 +83,6 @@ export function buildCustomerPanel(envelope: TicketEnvelope, deps: PanelDeps = {
 
   if (ticket.machine_serial) {
     const machine = repo.findMachineBySerial(ticket.machine_serial);
-    // Only a machine we have actually tied to this customer. A serial read
-    // off a photo can belong to somebody else entirely.
     if (machine && repo.machineBelongsToCustomer(machine, customer.customer_id)) {
       panel.machine = {
         serial: machine.serial,
@@ -110,7 +90,6 @@ export function buildCustomerPanel(envelope: TicketEnvelope, deps: PanelDeps = {
         type: machine.type,
         location_in_site: machine.location_in_site,
       };
-      // The machine knows its site even when the conversation never named one.
       if (!panel.site) {
         const machineSite = customer.sites.find((entry) => entry.site_id === machine.site_id);
         if (machineSite) {

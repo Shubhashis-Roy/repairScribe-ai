@@ -14,12 +14,6 @@ import type {
   Tariff,
 } from "./types.ts";
 
-/**
- * Read one night's files. Nothing here knows about a particular building,
- * meter or date: the night itself is taken from the flags file, so the same
- * code runs on tomorrow's drop as long as the columns are the same.
- */
-
 export const FLAGS_FILE = "reading_flag.csv";
 export const READINGS_FILE = "readings_last14.csv";
 export const METERS_FILE = "meters.csv";
@@ -85,8 +79,6 @@ export function loadNight(dir: string): NightData {
   ]);
   if (flagTable.rows.length === 0) throw new NightDataError(`${FLAGS_FILE} has no rows`);
 
-  // The night under triage is the latest one in the flags file. Earlier rows in
-  // the same file belong to a previous run and are left out, not silently mixed.
   const nights = [...new Set(flagTable.rows.map((row) => requireText(row, "night", FLAGS_FILE)))];
   nights.sort();
   const night = nights[nights.length - 1];
@@ -130,8 +122,6 @@ export function loadNight(dir: string): NightData {
   }
 
   if (unknownRules.size > 0) {
-    // Dropping them quietly would hide work; guessing a cause and an owner for
-    // a rule nobody has written down would be worse.
     notes.push(
       `Not triaged: rule(s) ${[...unknownRules].sort().join(", ")} are not in the rule table. ` +
         `Add them to src/core/partB/rules.ts before this night's flags can be grouped.`,

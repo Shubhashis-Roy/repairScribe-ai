@@ -1,9 +1,3 @@
-/**
- * Typed LLM failures. Callers switch on these to decide what the customer
- * sees: an "unavailable" error is worth a retry later, a quota error is not,
- * and invalid output means we must not use whatever came back.
- */
-
 export class LlmError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
     super(message, options);
@@ -11,16 +5,12 @@ export class LlmError extends Error {
   }
 }
 
-/** Transient: network, timeout, 5xx, or a per-minute rate limit. Retryable. */
 export class LLMUnavailableError extends LlmError {}
 
-/** Hard limit (usually the daily request quota). Retrying today will not help. */
 export class LLMQuotaError extends LlmError {}
 
-/** The model answered, but the answer was not usable (bad JSON, failed schema). */
 export class LLMInvalidOutputError extends LlmError {}
 
-/** Replay mode was asked for a recording that does not exist. */
 export class RecordingMissingError extends LlmError {}
 
 export interface ProviderFailure {
@@ -38,7 +28,6 @@ const DAILY_QUOTA_HINTS = [
   "generaterequestsperdaype",
 ];
 
-// Gemini returns a RetryInfo hint in the error body, e.g. "retryDelay":"25s".
 function parseRetryAfterMs(text: string): number | undefined {
   const retryDelay = /"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/i.exec(text);
   if (retryDelay?.[1]) return Number(retryDelay[1]) * 1000;
@@ -49,12 +38,6 @@ function parseRetryAfterMs(text: string): number | undefined {
   return undefined;
 }
 
-/**
- * Work out what a provider error means without depending on the SDK's error
- * class, so a different provider can be slotted in behind the same rules.
- * A 429 is the interesting case: the per-minute limit clears in seconds, the
- * daily one does not clear until midnight Pacific, so only one is retryable.
- */
 export function classifyProviderError(error: unknown): ProviderFailure {
   const message = error instanceof Error ? error.message : String(error);
   const status =
@@ -77,7 +60,6 @@ export function classifyProviderError(error: unknown): ProviderFailure {
     return { kind: "unavailable", status, retryAfterMs: parseRetryAfterMs(message), message };
   }
 
-  // Network-level failures arrive without a status.
   if (
     status === undefined &&
     (error instanceof TypeError ||

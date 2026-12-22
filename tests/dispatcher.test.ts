@@ -42,7 +42,6 @@ afterEach(() => {
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-/** Puts a ready-to-approve ticket in the queue and returns its id. */
 function queueTicket(options: { verified: boolean; language: string; caseId: string }): {
   ticketId: string;
   ticket: Ticket;
@@ -75,8 +74,6 @@ function queueTicket(options: { verified: boolean; language: string; caseId: str
   caseStore.save(state, NOW);
 
   const ticket = buildCodeOnlyTicket(state, { repo, queue, config, logger: createNullLogger() }, "");
-  // The code-only builder always marks a summary as missing; this ticket is
-  // otherwise complete, so put it in the state a dispatcher may act on.
   const ready: Ticket = {
     ...ticket,
     missing_info: [],
@@ -241,7 +238,6 @@ describe("approveVisit", () => {
       approveVisit(ticketId, { ...SLOT, dispatcherName: "Dispatcher Two" }, deps()),
     ).rejects.toThrow(/already confirmed for .* by Dispatcher One/);
 
-    // The customer must not receive a second confirmation for one visit.
     expect(outbox.read()).toHaveLength(afterFirst);
 
     const envelope = queue.findByTicketId(ticketId);
@@ -262,7 +258,6 @@ describe("approveVisit", () => {
         `Wednesday 9 December 2026, 10:00-12:00 (Dubai time). ` +
         `Our team will contact you if anything changes.`,
     );
-    // The stored value stays machine-readable; only the customer text changed.
     expect(result.envelope.confirmed_visit).toBe("2026-12-09 10:00-12:00");
   });
 
@@ -272,7 +267,6 @@ describe("approveVisit", () => {
     const arabic = "\u0632\u064A\u0627\u0631\u0629 CHS-0001 \u0645\u0624\u0643\u062F\u0629 \u064A\u0648\u0645 \u0627\u0644\u0623\u0631\u0628\u0639\u0627\u0621 9 \u062F\u064A\u0633\u0645\u0628\u0631 2026\u060C 10:00-12:00 (\u0628\u062A\u0648\u0642\u064A\u062A \u062F\u0628\u064A).";
     expect(translationIsFaithful(arabic, "CHS-0001", readable)).toBe(true);
 
-    // The same message with the day number dropped is not the same message.
     const missingDay = arabic.replace(" 9 ", " ");
     expect(translationIsFaithful(missingDay, "CHS-0001", readable)).toBe(false);
   });
@@ -350,12 +344,9 @@ describe("the order the dispatcher works in", () => {
     ]);
 
     expect(sorted.map((item) => item.ticket_id)).toEqual([
-      // Escalated, however old and whatever its level.
       "CHS-0004",
-      // Then P1, newest of the two first.
       "CHS-0005",
       "CHS-0002",
-      // Then P3, newest first again.
       "CHS-0003",
       "CHS-0001",
     ]);

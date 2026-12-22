@@ -14,12 +14,6 @@ import { createRepo, type Repo } from "../src/core/partA/repo.ts";
 import { buildCodeOnlyTicket } from "../src/core/partA/ticket.ts";
 import { makeTmpDir, partAConfig } from "./helpers/partA.ts";
 
-/**
- * The panel is the dispatcher's own view of who they are about to phone. It
- * must read the register for a verified sender and must NOT dress up an
- * unverified sender's claims as records.
- */
-
 const NOW = new Date("2026-12-07T09:30:00+04:00");
 
 let tmp: string;
@@ -119,7 +113,6 @@ describe("the dispatcher's customer panel", () => {
   });
 
   it("does not attach a machine that belongs to somebody else", () => {
-    // A serial read off a photo, from another customer's register entry.
     const envelope = queued("+971500000101", {
       serial: "CR-MD-6602",
       machineMatch: "matched_from_photo",

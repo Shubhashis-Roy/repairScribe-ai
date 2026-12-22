@@ -5,12 +5,6 @@ import type { ChatTurn } from "../src/core/shared/provider.ts";
 
 const { readParts, toContents } = __testing;
 
-/**
- * The SDK contract that the 400 was about. `response.text` and
- * `response.functionCalls` drop the thought signature, so these two functions
- * read and write parts by hand - and that is what has to be pinned.
- */
-
 describe("reading a response's parts", () => {
   it("keeps the signature that came with each function call", () => {
     const parts: Part[] = [

@@ -39,7 +39,6 @@ describe("which conversation a number is in", () => {
 
   it("survives a restart, because the chat page asks by phone number", () => {
     const started = createConversations(config).start(PHONE);
-    // A fresh instance is what the next request gets.
     expect(createConversations(config).current(PHONE)).toBe(started);
   });
 

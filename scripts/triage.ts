@@ -9,20 +9,6 @@ import { PROMPT_VERSION } from "../src/core/partB/prompts/index.ts";
 import { runTriage } from "../src/core/partB/triage.ts";
 import { renderGroupRow, textSourceLine, writeReport } from "../src/core/partB/report.ts";
 
-/**
- * Part B: the morning triage.
- *
- *   npm run triage
- *   npm run triage -- --dir sample_data/partB --out data/partB
- *
- * The triage itself makes no model calls: the grouping, the arithmetic, the
- * cause table and the fallback work-order text are all code. Step 2 adds a
- * writing pass on top, which can be turned off with --no-ai. The config is
- * only loaded when the AI pass is wanted, and a config that will not load is
- * not fatal: the run says so and uses the templates, because a reviewer with
- * an empty .env should still get the whole report.
- */
-
 interface Args {
   dir: string;
   out: string;
@@ -75,11 +61,6 @@ logs the run to logs/<runId>.jsonl. Nothing is sent: every work order is a
 draft until a person approves it.
 `;
 
-/**
- * Build the client only when the AI pass is on. Anything that stops it being
- * built - no key, a bad LLM_MODE - is reported and the run continues with the
- * templates, which is the same path a model outage takes.
- */
 async function writeAiText(report: ReturnType<typeof runTriage>, logger: RunLogger): Promise<string | null> {
   try {
     const config = getConfig();
@@ -122,7 +103,6 @@ async function main(): Promise<void> {
       `-> ${report.totals.groups} jobs, ${report.totals.infoNotes} no-action flag(s).`,
   );
   out.push("");
-  // Never one combined figure: these three are different decisions.
   out.push(`Bill held (cannot bill yet):   ${aed(held.aedPerNight)}/night, ${aed(held.aedTotal)} so far, ${held.groups} job(s)`);
   out.push(`Bill too low (revenue lost):   ${aed(low.aedPerNight)}/night, ${aed(low.aedTotal)} so far, ${low.groups} job(s)`);
   out.push(`Bill too high (possible credit): ${aed(high.aedPerNight)}/night, ${aed(high.aedTotal)} so far, ${high.groups} job(s)`);

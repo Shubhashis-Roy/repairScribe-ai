@@ -119,7 +119,6 @@ describe("priceMeter", () => {
     expect(money.direction).toBe("none");
     expect(money.aedPerNight).toBe(0);
     expect(money.aedTotal).toBe(0);
-    // The shortfall still has to be visible, or the job looks like nothing.
     expect(money.basis).toContain("50% less cooling");
   });
 

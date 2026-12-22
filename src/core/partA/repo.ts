@@ -2,13 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { getConfig, type Config } from "../shared/config.ts";
 
-/**
- * Read-only access to the supplied register files. Everything here is plain
- * lookup: no LLM, no I/O beyond reading the three JSON files once. The
- * assistant's identity decisions (who is this, which machine) must be
- * reproducible and explainable, which rules the model out.
- */
-
 export interface Contact {
   name: string;
   phone: string;
@@ -58,44 +51,27 @@ export interface OpenTicket {
   visit_confirmed_by_dispatcher: string | null;
 }
 
-/**
- * What we know about the sender. `customer` and `contact` are populated only
- * when the sender is verified, so an unverified path cannot leak a record by
- * accident: there is nothing in the object to leak.
- */
 export interface SenderMatch {
   verified: boolean;
   customer: Customer | null;
   contact: Contact | null;
-  /** The number is on file but that contact is not authorised. Dispatcher note only. */
   knownButNotAuthorised: boolean;
 }
 
-/** WhatsApp numbers arrive formatted by humans; the register stores one form. */
 export function normalisePhone(raw: string): string {
   const cleaned = raw.replace(/[\s\-()./]/g, "");
   if (cleaned.startsWith("00")) return `+${cleaned.slice(2)}`;
   return cleaned;
 }
 
-/** Keeps the dashes a technician would recognise on a nameplate. */
 export function normaliseSerial(raw: string): string {
   return raw.replace(/\s+/g, "").toUpperCase();
 }
 
-/**
- * Matching ignores dashes as well: customers type "CRMD6602" and photos are
- * read as "CR MD 6602", and both mean the same machine.
- */
 function serialKey(raw: string): string {
   return normaliseSerial(raw).replace(/-/g, "");
 }
 
-/**
- * The only customer data the chat page is allowed to see: enough to pick a
- * sender to test with, and nothing else. Sites, machines, contracts and
- * authorisation flags stay on the server.
- */
 export interface ContactOption {
   phone: string;
   company: string;
@@ -110,7 +86,6 @@ export interface Repo {
   listMachinesForCustomer: (customerId: string) => Machine[];
   findMachineBySerial: (serial: string) => Machine | null;
   machineBelongsToCustomer: (machine: Machine, customerId: string) => boolean;
-  /** Ticket builder only. Never exposed through a tool result. */
   getMachineContractLevel: (serial: string) => string | null;
   customerById: (customerId: string) => Customer | null;
   listContacts: () => ContactOption[];
@@ -123,7 +98,6 @@ function readJson<T>(file: string): T {
 export function createRepo(config: Config = getConfig()): Repo {
   const dir = path.join(config.paths.sampleData, "partA");
 
-  // Loaded once per process: these files do not change while we run.
   let customers: Customer[] | null = null;
   let machines: Machine[] | null = null;
   let openTickets: OpenTicket[] | null = null;
@@ -164,9 +138,6 @@ export function createRepo(config: Config = getConfig()): Repo {
         for (const contact of customer.contacts) {
           if (normalisePhone(contact.phone) !== wanted) continue;
 
-          // A contact on file who is not authorised is treated exactly like a
-          // stranger: the policy ties verification to `authorised`, not to
-          // "we have seen this number before".
           if (contact.authorised !== true) {
             return {
               verified: false,

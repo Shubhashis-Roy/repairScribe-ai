@@ -1,10 +1,3 @@
-/**
- * Dispatcher desk hours, in Dubai time. The clock is injectable because the
- * current time ends up inside the conversation system prompt: a frozen clock
- * is what makes a recorded run replayable, and what makes "it is Friday
- * 17:00" testable without waiting for Friday.
- */
-
 import { getConfig } from "../shared/config.ts";
 
 export const DESK_TIMEZONE = "Asia/Dubai";
@@ -18,10 +11,6 @@ export interface Clock {
 
 export type DeskStatus = "open" | "closed";
 
-/**
- * Intl does the timezone arithmetic, so we never hard-code the +04 offset and
- * nothing breaks if the rules ever change.
- */
 const dubaiFormatter = new Intl.DateTimeFormat("en-GB", {
   timeZone: DESK_TIMEZONE,
   weekday: "short",
@@ -57,7 +46,6 @@ function dubaiParts(when: Date): DubaiParts {
   };
 }
 
-/** Mon-Fri 08:00-17:00. 17:00 itself is closed: the desk shuts at five. */
 export function deskStatus(when: Date): DeskStatus {
   const { weekday, hour } = dubaiParts(when);
   if (!WORKING_DAYS.includes(weekday)) return "closed";
@@ -67,13 +55,11 @@ export function deskStatus(when: Date): DeskStatus {
   return hourNumber >= OPEN_HOUR && hourNumber < CLOSE_HOUR ? "open" : "closed";
 }
 
-/** The exact string the conversation prompt expects for {{now_dubai}}. */
 export function formatDubai(when: Date): string {
   const { year, month, day, hour, minute } = dubaiParts(when);
   return `${year}-${month}-${day} ${hour}:${minute} (${DESK_TIMEZONE})`;
 }
 
-/** Date only, for a dispatcher visit slot. */
 export function formatDubaiDate(when: Date): string {
   const { year, month, day } = dubaiParts(when);
   return `${year}-${month}-${day}`;

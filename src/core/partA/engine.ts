@@ -59,23 +59,8 @@ import {
 } from "./ticket.ts";
 import { runToolCalls } from "./tools.ts";
 
-/**
- * One customer message in, the replies and the ticket out.
- *
- * The order of the steps is the safety story: the model proposes a reply,
- * then code checks it, then code forces the safety case, then code builds the
- * ticket. Nothing the model returns reaches a customer unchecked, and nothing
- * it returns can confirm a visit - only dispatcher.ts can do that.
- */
-
-/** A model that keeps calling tools without answering is stopped, not trusted. */
 const MAX_TOOL_ROUNDS = 5;
 
-/**
- * After this many customer messages without a complete ticket, we stop
- * asking. A loop of questions annoys the customer and spends money without
- * getting closer; a person on the phone will settle it in two minutes.
- */
 const MAX_CUSTOMER_TURNS = 12;
 
 const STALLED_NOTE = "Conversation did not converge; please call the customer.";
@@ -84,7 +69,6 @@ export interface Outbound {
   text: string;
   language: string;
   source: "assistant";
-  /** Which fixed message was used, when the text was not generated. */
   fallback: FallbackKey | null;
 }
 
@@ -103,14 +87,11 @@ export interface HandleResult {
   replies: Outbound[];
   state: CaseState;
   envelope: TicketEnvelope | null;
-  /** What the checker stopped on this turn. For the internal view, not the customer. */
   guardrailBlocks: Violation[];
 }
 
 export function createEngineDeps(caseId: string, overrides: Partial<EngineDeps> = {}): EngineDeps {
   const config = overrides.config ?? getConfig();
-  // Only build a per-case client when the caller has not supplied one: tests
-  // pass their own and must not touch the real config or the logs folder.
   const caseLlm: CaseLlm =
     overrides.llm && overrides.logger
       ? { client: overrides.llm, logger: overrides.logger }
@@ -128,31 +109,10 @@ export function createEngineDeps(caseId: string, overrides: Partial<EngineDeps> 
   };
 }
 
-/**
- * Anything that goes wrong while we are talking to the model.
- *
- * This is deliberately everything, not just our four typed failures. A 400
- * from the provider (a malformed request, a missing thought signature, a
- * model that was renamed) is classified as "other" and used to escape as a
- * raw error - which meant the customer saw provider JSON and the scenario
- * runner stopped. No provider problem is worth either of those: the customer
- * gets the fixed message, the dispatcher gets a ticket, and the detail goes
- * in the run log where it belongs.
- *
- * The cost is that a bug of ours inside the same block is reported as an AI
- * failure too. The run log records the error name and message, so it is still
- * identifiable there.
- */
 function describeError(error: unknown): string {
   return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
 }
 
-/**
- * Names and serials that must not appear in a reply. Anything the customer
- * said themselves is removed first: echoing back "Harbourview Dental" to
- * someone who just typed it is not a leak, and flagging it would cost a
- * regeneration on every turn.
- */
 function forbiddenStrings(state: CaseState, repo: Repo): string[] {
   const own = state.customerId;
   const said = state.originalMessages.join(" ").toLowerCase();
@@ -180,7 +140,6 @@ function checkReply(state: CaseState, repo: Repo, text: string): Violation[] {
   });
 }
 
-/** The language the model reported on this turn, if it said anything about it. */
 function languageFromToolCalls(calls: ToolCall[]): string | null {
   for (const call of calls) {
     if (call.name !== "update_case") continue;
@@ -194,20 +153,12 @@ interface ConversationOutcome {
   state: CaseState;
   text: string | null;
   reportedLanguage: string | null;
-  /** Only valid for `text` exactly as the model wrote it. */
   textThoughtSignature?: string;
 }
 
-/**
- * Runs the model and its tools until it answers. Tools are executed here, not
- * by the SDK, so every call and result goes through our policy checks and
- * into the run log.
- */
 async function runConversation(
   state: CaseState,
   deps: EngineDeps,
-  // A function, not a string: a tool call can fill in the machine, and the
-  // model should see the shorter missing list on the very next round.
   systemFor: (state: CaseState) => string,
 ): Promise<ConversationOutcome> {
   let next = state;
@@ -222,8 +173,6 @@ async function runConversation(
     });
 
     if (result.toolCalls.length > 0) {
-      // The tool calls go back into history exactly as they arrived, thought
-      // signatures included: Gemini rejects the next request without them.
       next = addTurn(next, {
         role: "model",
         text: result.text ?? undefined,
@@ -253,11 +202,6 @@ async function runConversation(
   return { state: next, text: null, reportedLanguage };
 }
 
-/**
- * One regeneration with the violation quoted back, then a fixed message. We
- * do not keep arguing with the model: two bad replies in a row means the
- * safe, boring text is the right answer.
- */
 async function enforceGuardrails(
   state: CaseState,
   deps: EngineDeps,
@@ -325,16 +269,11 @@ async function enforceGuardrails(
   };
 }
 
-/** What the model is shown under "What is still missing". */
 function formatMissing(missing: string[]): string {
   if (missing.length === 0) return "(nothing is missing - the case is complete)";
   return missing.map((item) => `- ${item}`).join("\n");
 }
 
-/**
- * Faults in a reply that the guardrail cannot see, because they are about
- * what the reply FAILS to do rather than what it says.
- */
 function replyProblems(
   state: CaseState,
   missing: string[],
@@ -344,9 +283,6 @@ function replyProblems(
 ): string[] {
   const problems: string[] = [];
 
-  // An incomplete ticket and a reply that asks nothing leaves the customer
-  // believing we have what we need. The ticket then waits on a call-back for
-  // something they would have typed in ten seconds.
   const incomplete = missing.length > 0 && status !== "escalated_to_human_now";
 
   if (incomplete && !asksAQuestion(text)) {
@@ -357,9 +293,6 @@ function replyProblems(
     );
   }
 
-  // A reply can ask the right question and still undo itself in the sentence
-  // before it. "Logged, the team will contact you. Which machine is it?"
-  // leaves a customer with no reason to answer.
   if (incomplete && claimsRequestIsLogged(text)) {
     problems.push(
       `Do not tell the customer their request is logged or that the team will contact ` +
@@ -368,9 +301,6 @@ function replyProblems(
     );
   }
 
-  // The customer has just named a time. Saying nothing about it is how they
-  // come away believing it is booked, which is the one thing this system must
-  // never let happen without a dispatcher.
   if (requestedTimeIsNew && !mentionsRequestedTime(text)) {
     problems.push(
       `The customer has asked for a visit time and it has been recorded. Tell them their ` +
@@ -391,8 +321,6 @@ function replyProblems(
     );
   }
 
-  // Their serial cannot be checked against the register, so it buys nothing
-  // and costs a turn.
   if (!state.verified && asksForSerial(text)) {
     problems.push(
       `This sender is not on our records, so a serial number or nameplate photo cannot be ` +
@@ -407,8 +335,6 @@ function replyProblems(
     );
   }
 
-  // Rule 10 in reverse: inventing a request the customer never made puts a
-  // time in front of the dispatcher that nobody asked for.
   if (!state.facts.requestedTimeVerbatim && mentionsRequestedTime(text)) {
     problems.push(
       `The customer has not asked for a visit time, so do not say a requested time was ` +
@@ -419,24 +345,13 @@ function replyProblems(
   return problems;
 }
 
-/** WhatsApp, not a form. Two at a time is what gets answered. */
 const MAX_QUESTIONS = 2;
 
-/**
- * A finished case has to sound finished. The customer has told us everything
- * we asked for; a reply that asks again, or just says "thank you", leaves
- * them watching the phone for a request they have no reason to think exists.
- *
- * For a sender we could not look up it is the call-back that matters: our own
- * policy will not book a visit for them without one, so it is the next thing
- * that will actually happen to them.
- */
 function acknowledgesTheTicket(state: CaseState, text: string): boolean {
   if (!claimsRequestIsLogged(text)) return false;
   return state.verified || promisesCallBack(text);
 }
 
-/** True while nobody has established which machine this case is about. */
 function machineIsUnsettled(state: CaseState): boolean {
   return (
     state.facts.machineMatch !== "confirmed_by_customer" &&
@@ -444,12 +359,6 @@ function machineIsUnsettled(state: CaseState): boolean {
   );
 }
 
-/**
- * When exactly one machine on record fits what the customer described, we say
- * so - but as an inference, which keeps the case in needs_info until the
- * customer agrees. Guessing between two is what this whole fix is about, so
- * two or more candidates leave the machine unknown and the reply asks.
- */
 function narrowMachine(state: CaseState, repo: Repo, logger: RunLogger): CaseState {
   if (!state.verified || state.facts.serial || state.facts.machineMatch !== "unknown") return state;
 
@@ -457,8 +366,6 @@ function narrowMachine(state: CaseState, repo: Repo, logger: RunLogger): CaseSta
   const only = candidates.length === 1 ? candidates[0] : undefined;
   if (!only) return state;
 
-  // How we arrived at it goes to the run log. What the dispatcher is told is
-  // the machine's status now, written once by the ticket from machine_match.
   logger.log("machine_inferred", {
     caseId: state.caseId,
     serial: only.serial,
@@ -474,18 +381,10 @@ function narrowMachine(state: CaseState, repo: Repo, logger: RunLogger): CaseSta
 
 interface MachineAsk {
   text: string;
-  /** Which fixed message this is, for the outbox's audit trail. */
   key: FallbackKey;
-  /** What the customer is being asked to choose between, for the next turn. */
   serials: string[];
 }
 
-/**
- * The question code will ask if the model does not, and the record of what it
- * was about. Plain descriptions only: a customer should not have to read
- * serial numbers back to us, and the other columns of the register are none
- * of their business even when the row is theirs.
- */
 function machineAskFor(state: CaseState, repo: Repo): MachineAsk | null {
   if (!state.verified || !machineIsUnsettled(state)) return null;
 
@@ -512,15 +411,6 @@ function machineAskFor(state: CaseState, repo: Repo): MachineAsk | null {
   };
 }
 
-/**
- * The question code asks when the model asked none, or when its reply had to
- * be thrown away.
- *
- * It has to follow what is actually missing. A fixed "which machine is it?"
- * sent to a customer whose nameplate photo we have just read correctly makes
- * the assistant look like it was not listening - and it is the one thing
- * they cannot fix by answering.
- */
 function fixedQuestion(
   state: CaseState,
   missing: string[],
@@ -529,15 +419,11 @@ function fixedQuestion(
   const needs = (fragment: string): boolean =>
     missing.some((item) => item.includes(fragment));
 
-  // Who and where first: a machine we cannot place belongs to nobody.
   if (needs("contact name") || needs("company") || needs("site")) {
     return { text: fallbackMessage("ask_identity", state.replyLanguage), key: "ask_identity" };
   }
   if (needs("machine")) {
-    // A choice or a confirmation, when we know which machines to offer.
     if (machineAsk) return { text: machineAsk.text, key: machineAsk.key };
-    // An unverified sender is asked to describe it: their serial could never
-    // be checked against the register anyway.
     const key: FallbackKey = state.verified ? "ask_missing" : "ask_machine_description";
     return { text: fallbackMessage(key, state.replyLanguage), key };
   }
@@ -547,10 +433,6 @@ function fixedQuestion(
   return { text: fallbackMessage("ask_details", state.replyLanguage), key: "ask_details" };
 }
 
-/**
- * One rewrite, then we stop. The reply we already have is safe - it has been
- * through the guardrail - so a failed or still-wrong rewrite simply keeps it.
- */
 async function reviseReply(
   state: CaseState,
   deps: EngineDeps,
@@ -592,7 +474,6 @@ async function reviseReply(
     const second = retried.text?.trim() ?? "";
     if (!second) return unchanged;
 
-    // A rewrite is a fresh reply and gets the same checks as the first one.
     if (checkReply(state, deps.repo, second).length > 0) {
       deps.logger.log("reply_revision_rejected", { caseId: state.caseId, reply: second });
       return unchanged;
@@ -609,17 +490,6 @@ async function reviseReply(
   }
 }
 
-/**
- * Is there a fault here at all?
- *
- * This used to ask only for symptoms, and a turn where the model recorded the
- * machine, the error code, the urgency and the customer's requested time but
- * forgot the symptom line produced no ticket whatsoever - the case looked
- * complete to the customer and did not exist to the dispatcher. Anything the
- * customer has told us about a fault is now enough to open one; what is still
- * missing is carried on the ticket as needs_info, which is what that field is
- * for.
- */
 function hasSomethingToReport(state: CaseState): boolean {
   const { facts } = state;
   return (
@@ -642,8 +512,6 @@ function queueTicket(
 ): TicketEnvelope | null {
   const { valid, errors } = validateTicket(ticket, deps.config);
   if (!valid) {
-    // Refusing to queue is the safe failure: a malformed ticket in the
-    // dispatcher's list is worse than an obvious gap in it.
     deps.logger.log("ticket_rejected", { caseId: state.caseId, errors });
     return null;
   }
@@ -691,7 +559,6 @@ function loadOrCreate(caseId: string, senderPhone: string, deps: EngineDeps, now
   const existing = deps.caseStore.load(caseId);
   if (existing) return existing;
 
-  // Identity comes from the phone number, once, and never from the model.
   const sender = deps.repo.findSenderByPhone(senderPhone);
   return createCase({
     caseId,
@@ -706,7 +573,6 @@ function loadOrCreate(caseId: string, senderPhone: string, deps: EngineDeps, now
 }
 
 function describeInbound(message: InboundMessage): Record<string, unknown> {
-  // File bytes never reach the log; the name and type are enough to trace.
   return message.type === "text"
     ? { type: "text", text: message.text }
     : { type: message.type, file: message.fileName, bytes: message.bytes.byteLength };
@@ -727,7 +593,6 @@ export async function handleInbound(
   const replies: Outbound[] = [];
   let envelope: TicketEnvelope | null = null;
 
-  // --- 1. Make the message readable ---------------------------------------
   let heard: IntakeResult;
   try {
     heard = await intake(message, deps.llm);
@@ -740,21 +605,11 @@ export async function handleInbound(
   state = addInbound(state, {
     ts: now.toISOString(),
     kind: message.type,
-    // The customer's own words, not our reading of their file: the chat page
-    // shows this back to them, and nobody wants to see an English description
-    // of the photo they just took sitting inside their own message.
-    //
-    // A voice note is replayed as audio, so only a caption typed beside it is
-    // text they wrote. The transcript is our reading of their recording - it
-    // belongs on the ticket and in the internal view, not printed under their
-    // own voice as though they had typed it.
     text: message.type === "voice" ? (message.caption ?? "").trim() : heard.customerText,
     file: message.type === "text" ? null : message.fileName,
   });
 
   const language = resolveReplyLanguage({
-    // Their words, not our note about the file: an English sentence we wrote
-    // describing a photo would otherwise argue for replying in English.
     text: heard.customerText,
     reported: heard.language,
     previous: state.replyLanguage,
@@ -762,7 +617,6 @@ export async function handleInbound(
   });
   state = setReplyLanguage(state, language);
 
-  // --- 2. A message we could not use gets a fixed reply, not a guess -------
   if (heard.problem) {
     const key: FallbackKey = heard.problem;
     const text = fallbackMessage(key, state.replyLanguage);
@@ -781,28 +635,22 @@ export async function handleInbound(
     });
   }
 
-  // --- 3. Stop asking once the conversation has clearly stalled -----------
   const queued = deps.queue.findByCaseId(caseId);
   const converged = queued?.ticket.status === "pending_dispatcher_review";
   if (state.turnCount >= MAX_CUSTOMER_TURNS && !converged) {
     return stallConversation(state, deps, now, replies);
   }
 
-  // What was on file before this turn, so a time recorded during it can be
-  // told apart from one the customer gave us earlier and we already answered.
   const requestedTimeBefore = state.facts.requestedTimeVerbatim;
 
   state = addTurn(state, { role: "user", text: heard.modelText ?? heard.customerText });
 
-  // --- 4. The model, with its tools ---------------------------------------
   const systemFor = (current: CaseState): string =>
     render(CONVERSATION_PROMPT, {
       customer_language: current.replyLanguage,
       emergency_line: EMERGENCY_LINE,
       desk_status: deskStatus(now),
       now_dubai: formatDubai(now),
-      // Computed by code from the case, so "what is still missing" means the
-      // same thing in the prompt, on the ticket and in the check below.
       still_missing: formatMissing(computeMissingInfo(current)),
     });
 
@@ -811,14 +659,12 @@ export async function handleInbound(
   let fallbackUsed: FallbackKey | null = null;
   let guardrailBlocks: Violation[] = [];
   let machineAsk: MachineAsk | null = null;
-  /** The safety picture this turn, for the once-per-conversation rule. */
   let safetyWords = safetySignature([], state.facts.safetyConcern);
 
   try {
     const outcome = await runConversation(state, deps, systemFor);
     state = outcome.state;
 
-    // The model may have identified the language better than the script did.
     state = setReplyLanguage(
       state,
       resolveReplyLanguage({
@@ -829,10 +675,6 @@ export async function handleInbound(
       }),
     );
 
-      // --- 5. Safety first, whatever the model concluded ------------------
-    // The photo's description is read for safety words even though it stays
-    // off the ticket's original_messages: a photo of a burning unit is a
-    // safety signal whoever wrote the sentence describing it.
     const spokenText = [
       heard.originalText,
       heard.attachment?.description_en ?? "",
@@ -842,8 +684,6 @@ export async function handleInbound(
     state = applySafetyRules(state, [spokenText]);
     safetyWords = safetySignature([spokenText], flaggedBeforeThisTurn);
 
-    // Before anything is checked against "what is still missing", because
-    // narrowing changes that list.
     state = narrowMachine(state, deps.repo, deps.logger);
     machineAsk = machineAskFor(state, deps.repo);
 
@@ -863,17 +703,12 @@ export async function handleInbound(
       replyText = checked.text;
       fallbackUsed = checked.fallback;
       guardrailBlocks = checked.violations;
-      // A signature belongs to the exact words it came with. If the guardrail
-      // replaced or rewrote them, we have no signature for the new text.
       if (replyText === outcome.text) replySignature = outcome.textThoughtSignature;
     }
 
-    // --- 5b. Did the reply actually do its job? -------------------------
     const missing = computeMissingInfo(state);
     const status = computeStatus(state, missing);
 
-    // A fixed message is already the fallback; asking the model to rewrite
-    // one of ours would only risk a worse reply.
     const requestedTime = state.facts.requestedTimeVerbatim;
     const requestedTimeIsNew = requestedTime !== null && requestedTime !== requestedTimeBefore;
 
@@ -893,9 +728,6 @@ export async function handleInbound(
       }
     }
 
-    // The model was asked to drop the claim and did not. Appending a question
-    // after "your request is logged" would leave the contradiction standing,
-    // so the whole reply goes and a fixed question takes its place.
     if (missing.length > 0 && status !== "escalated_to_human_now" && claimsRequestIsLogged(replyText)) {
       const question = fixedQuestion(state, missing, machineAsk);
       replyText = question.text;
@@ -904,8 +736,6 @@ export async function handleInbound(
       deps.logger.log("logged_claim_replaced", { caseId: state.caseId, missing, asked: question.key });
     }
 
-    // The other half of the same rule: a complete case whose reply does not
-    // say so. The model was asked once; our own sentence says it plainly.
     if (status === "pending_dispatcher_review" && !acknowledgesTheTicket(state, replyText)) {
       const key: FallbackKey = state.verified ? "safe_generic_ack" : "logged_unverified";
       replyText = fallbackMessage(key, state.replyLanguage);
@@ -914,9 +744,6 @@ export async function handleInbound(
       deps.logger.log("completion_ack_replaced", { caseId: state.caseId, used: key });
     }
 
-    // Same last resort for the acknowledgement: the brief requires it on the
-    // turn the time is recorded, so it cannot depend on the model agreeing to
-    // write it. Our own sentence names no time, so it adds no promise.
     if (requestedTimeIsNew && !mentionsRequestedTime(replyText)) {
       const note = fallbackMessage("requested_time_passed_on", state.replyLanguage);
       replyText = `${replyText.trim()}\n\n${note}`;
@@ -924,8 +751,6 @@ export async function handleInbound(
       deps.logger.log("requested_time_ack_appended", { caseId: state.caseId, requestedTime });
     }
 
-    // Last resort: the model was told what was missing, then asked to ask,
-    // and still asked nothing. A fixed question is better than a dead end.
     if (missing.length > 0 && status !== "escalated_to_human_now" && !asksAQuestion(replyText)) {
       const question = fixedQuestion(state, missing, machineAsk);
       replyText = `${replyText.trim()}\n\n${question.text}`;
@@ -936,13 +761,9 @@ export async function handleInbound(
     return failGracefully(state, deps, now, error, replies);
   }
 
-  // --- 6. The emergency line, and the desk note, in this one message ------
   const deskClosed = deskStatus(now) === "closed";
   const asWritten = replyText;
 
-  // Once per conversation. A customer who is told to call the emergency line
-  // in every reply hears it as a new alarm each time and stops reading it;
-  // a NEW safety symptom changes the signature and earns it again.
   const emergencyIsNew = state.emergencyLineSentFor !== safetyWords;
   if (
     emergencyIsNew &&
@@ -959,22 +780,14 @@ export async function handleInbound(
     deps.logger.log("emergency_line_sent", { caseId: state.caseId, forSafety: safetyWords });
   }
 
-  // One message, one note. The prompt tells the model not to mention desk
-  // hours at all, so this is the only place the customer hears about them;
-  // sending it as a second bubble is what produced the duplicate.
   if (deskClosed && !state.outsideHoursNotified) {
     const note = fallbackMessage("outside_hours_note", state.replyLanguage);
     if (!replyText.includes(note)) replyText = `${replyText.trim()}\n\n${note}`;
     state = markOutsideHoursNotified(state);
   }
 
-  // What this turn put to the customer about the machine. Next turn, "the
-  // customer chose one" is only accepted for a machine on this list: a choice
-  // has to be an answer to a question, and to one of its options.
   if (machineAsk) state = offerMachineChoices(state, machineAsk.serials);
 
-  // Appending our own text makes the model's signature no longer describe
-  // this reply, so it is dropped rather than sent back on different words.
   if (replyText !== asWritten) replySignature = undefined;
 
   state = addTurn(state, {
@@ -989,7 +802,6 @@ export async function handleInbound(
     fallback: fallbackUsed,
   });
 
-  // --- 7. The ticket, once there is something to put in it ----------------
   if (hasSomethingToReport(state)) {
     const ticketDeps = {
       repo: deps.repo,
@@ -998,16 +810,11 @@ export async function handleInbound(
       logger: deps.logger,
     };
     const built = await buildTicket(state, deps.llm, ticketDeps);
-    // The ticket step may have recovered a machine description the
-    // conversation failed to record; that is a case fact, not a ticket field.
     state = built.state;
     if (!built.aiUsed) state = markAiUnavailable(state);
 
     envelope = queueTicket(state, deps, built.ticket, now);
     if (!envelope) {
-      // The queue refused it. A ticket built only from fields code controls
-      // is the floor: a customer who told us about a fault must not end up
-      // with nothing in the dispatcher's list because a summary was malformed.
       const codeOnly = buildCodeOnlyTicket(
         state,
         ticketDeps,
@@ -1026,11 +833,6 @@ export async function handleInbound(
   return { replies, state, envelope, guardrailBlocks };
 }
 
-/**
- * The model is gone. The customer still gets an honest answer in their own
- * language, and the request still reaches a human: losing a service request
- * because a third-party API is down is not acceptable.
- */
 function failGracefully(
   state: CaseState,
   deps: EngineDeps,
@@ -1042,7 +844,6 @@ function failGracefully(
   deps.logger.log("ai_unavailable", {
     caseId: state.caseId,
     error: message,
-    // The whole stack, for the one reader who can act on it.
     stack: error instanceof Error ? error.stack : undefined,
   });
 
@@ -1072,11 +873,6 @@ function failGracefully(
   return { replies, state: next, envelope, guardrailBlocks: [] };
 }
 
-/**
- * The conversation has gone on too long without a complete ticket. The
- * message is still logged and still goes on the ticket - we are only
- * stopping the questions, not stopping listening.
- */
 function stallConversation(
   state: CaseState,
   deps: EngineDeps,
@@ -1100,7 +896,6 @@ function stallConversation(
   const existing = deps.queue.findByCaseId(next.caseId);
   const ticket: Ticket = existing
     ? {
-        // Keep the summary that was already written; only add what is new.
         ...existing.ticket,
         original_messages: next.originalMessages,
         status: next.facts.safetyConcern ? "escalated_to_human_now" : "needs_info",
@@ -1123,13 +918,9 @@ function stallConversation(
   return { replies, state: next, envelope, guardrailBlocks: [] };
 }
 
-/** Starts the conversation again from nothing, for demos and tests. */
 export function resetCase(caseId: string, overrides: Partial<EngineDeps> = {}): void {
   const config = overrides.config ?? getConfig();
   const store = overrides.caseStore ?? createCaseStore(config);
   store.reset(caseId);
-  // The customer's own messages live in the case file and go with it, but our
-  // replies live in the append-only outbox. Without this the old assistant and
-  // dispatcher bubbles stayed on screen after "New conversation".
   (overrides.outbox ?? createOutbox(config)).startNewConversation(caseId);
 }

@@ -7,10 +7,6 @@ import type { ChatResult, CallOptions, JsonSchema, LlmClient } from "../../src/c
 import type { ChatTurn, LlmFile, ToolDeclaration } from "../../src/core/shared/provider.ts";
 import { testConfig } from "./fakes.ts";
 
-/**
- * Part A tests read the real sample_data (it is the fixture the brief gave us)
- * but write everything else into a throwaway directory.
- */
 export function partAConfig(tmp: string, overrides: Partial<Config> = {}): Config {
   const config = testConfig(overrides);
   config.paths = {
@@ -27,11 +23,9 @@ export function makeTmpDir(prefix = "chs-parta-"): string {
 }
 
 export interface FakeLlmScript {
-  /** Called for every chatWithTools round, in order. */
   chat?: (options: CallOptions & { turns: ChatTurn[]; tools: ToolDeclaration[] }, call: number) =>
     | ChatResult
     | Promise<ChatResult>;
-  /** Called for transcribe / vision / ticket / confirmation steps. */
   structured?: (options: CallOptions & { schema: JsonSchema }, call: number) => unknown;
   logger?: RunLogger;
 }
@@ -42,7 +36,6 @@ export interface FakeLlm extends LlmClient {
   structuredSteps: string[];
 }
 
-/** A hand-written stand-in: every test states exactly what the model says. */
 export function fakeLlmClient(script: FakeLlmScript = {}): FakeLlm {
   const logger = script.logger ?? createNullLogger();
   const state = { chatCalls: 0, structuredCalls: 0, structuredSteps: [] as string[] };
@@ -90,7 +83,6 @@ export function fakeLlmClient(script: FakeLlmScript = {}): FakeLlm {
   return client;
 }
 
-/** The ticket draft the model is expected to return, with sensible defaults. */
 export function ticketDraft(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     issue_summary_en: "Cooling unit is not cooling. Reported by the customer.",

@@ -2,7 +2,6 @@ import path from "node:path";
 
 export type LlmMode = "live" | "record" | "replay";
 
-/** Each LLM call names its step, so a single step can be moved to a stronger model. */
 export type LlmStep = "transcribe" | "vision" | "chat" | "ticket" | "triage";
 
 export const LLM_STEPS: LlmStep[] = ["transcribe", "vision", "chat", "ticket", "triage"];
@@ -11,20 +10,11 @@ export interface Config {
   llmMode: LlmMode;
   geminiApiKey: string;
   geminiModel: string;
-  /** Tried once when a step fails as unavailable or out of quota. "" means none. */
   geminiFallbackModel: string;
-  /** Model per step, already resolved against GEMINI_MODEL. */
   models: Record<LlmStep, string>;
   timeoutMs: number;
   maxRetries: number;
-  /** Client-side cap, kept under the provider's requests-per-minute limit. */
   maxRequestsPerMinute: number;
-  /**
-   * ISO 8601 instant that replaces "now" everywhere (desk hours, timestamps).
-   * The current Dubai time is inside the conversation system prompt, so it is
-   * part of the recording key: without a frozen clock no recording would ever
-   * replay. "" means use the real clock.
-   */
   nowOverride: string;
   paths: {
     sampleData: string;
@@ -40,7 +30,7 @@ const LLM_MODES: LlmMode[] = ["live", "record", "replay"];
 const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_MAX_RETRIES = 3;
-const DEFAULT_RPM = 14; // the free tier allows 15/min; leave a little headroom
+const DEFAULT_RPM = 14;
 
 const STEP_ENV_VARS: Record<LlmStep, string> = {
   transcribe: "MODEL_TRANSCRIBE",
@@ -50,12 +40,6 @@ const STEP_ENV_VARS: Record<LlmStep, string> = {
   triage: "MODEL_TRIAGE",
 };
 
-/**
- * From sample_data/partA/service_policy.md. Fictitious: the policy file states
- * this number is invented for the test. Only ever given out on a P1/safety
- * case, and passed into the prompt as a placeholder rather than written into
- * the prompt text.
- */
 export const EMERGENCY_LINE = "+971 4 000 0000";
 
 export class ConfigError extends Error {
@@ -85,8 +69,6 @@ function readPositiveInt(
   return value;
 }
 
-// Everything is resolved against the repo root so that the Next.js app, the
-// Part B script and the tests all read and write the same folders.
 function buildConfig(env: Env, rootDir: string): Config {
   const problems: string[] = [];
 
@@ -96,7 +78,6 @@ function buildConfig(env: Env, rootDir: string): Config {
   }
 
   const geminiApiKey = env.GEMINI_API_KEY?.trim() ?? "";
-  // replay serves saved recordings, so a reviewer can run the project without a key.
   if (!geminiApiKey && llmMode !== "replay") {
     problems.push(`GEMINI_API_KEY is required when LLM_MODE is "${llmMode}"`);
   }
@@ -138,10 +119,6 @@ function buildConfig(env: Env, rootDir: string): Config {
 
 let cached: Config | null = null;
 
-/**
- * Read and validate the environment. Lazy and cached so that a script can call
- * `import "dotenv/config"` before the first use, and so tests can reset it.
- */
 export function getConfig(): Config {
   cached ??= buildConfig(process.env, process.cwd());
   return cached;

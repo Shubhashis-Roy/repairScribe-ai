@@ -1,15 +1,5 @@
 import type { JsonSchema } from "../../shared/provider.ts";
 
-/**
- * Step 2, part 2: what we ask the model for, and what we will accept back.
- *
- * The division of labour is the point. The code has already decided the cause,
- * the owner, the confidence, the urgency and every figure; none of that is in
- * the schema below, so the model cannot change them even if it wanted to. What
- * it is asked for is the part it is genuinely better at: saying the same thing
- * in English a site engineer can act on at seven in the morning.
- */
-
 export const TRIAGE_SYSTEM = `You write the morning work orders for a district cooling company in Dubai.
 
 Readers are the site team, the developer who runs the reading pipeline, the plant operator and

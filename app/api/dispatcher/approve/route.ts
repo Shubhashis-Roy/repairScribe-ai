@@ -1,12 +1,6 @@
 import { approveVisit, DispatcherError } from "@/src/core/partA/dispatcher.ts";
 import { badRequest, failed, ok } from "../../_lib/http.ts";
 
-/**
- * The only route in the application that can put a visit time in front of a
- * customer. It does nothing itself: approveVisit holds the rules (ticket must
- * be reviewable, an unverified customer needs a call-back first, the
- * translation must keep the reference and the digits).
- */
 export async function POST(request: Request): Promise<Response> {
   let body: Record<string, unknown>;
   try {
@@ -15,9 +9,6 @@ export async function POST(request: Request): Promise<Response> {
     return badRequest("Expected a JSON body");
   }
 
-  // A dispatcher reads these, so they say what to do rather than naming the
-  // JSON field that was empty. Every missing field is reported at once: one
-  // per attempt turns filling in a form into a guessing game.
   const LABELS: Record<string, string> = {
     ticketId: "a ticket",
     date: "a date",
@@ -63,7 +54,6 @@ export async function POST(request: Request): Promise<Response> {
       usedEnglishFallback: result.usedEnglishFallback,
     });
   } catch (error) {
-    // A refusal is the system working, so it reads as a plain 400, not a crash.
     if (error instanceof DispatcherError) return badRequest(error.message);
     return failed(error, "Could not confirm the visit");
   }

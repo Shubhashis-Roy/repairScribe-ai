@@ -1,37 +1,11 @@
 import type { BillDirection, GroupMoney, MeterCase, MeterMoney, Tariff } from "./types.ts";
 
-/**
- * Step 3 of the triage: what each flag is worth, in AED.
- *
- * All of it is arithmetic over numbers that came out of the CSVs, done here in
- * code. No model multiplies anything: a language model that is 1% wrong about a
- * tariff is wrong about every bill, and the error is invisible. The model's job
- * in Step 2 is to write the sentence around a figure this file produced.
- *
- * Every figure rests on three stated assumptions:
- *   - the baseline is meters.csv typical_kwh_per_night, not the "usual" quoted
- *     in a flag message: the two can differ, and only the first is a column we
- *     can re-read tomorrow;
- *   - "total so far" multiplies one night by nights_in_a_row, which is
- *     deliberately conservative: it assumes the loss has been flat since the
- *     problem started;
- *   - a meter is priced once, from its primary rule, so money is never counted
- *     twice for a meter that broke three rules.
- */
-
-/** A night's use this far above the per-night typical still reads as catch-up. */
 export const CATCHUP_MULTIPLE = 2;
 
 export function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-/**
- * A reading that covers several nights and averages out near the unit's usual
- * night is a catch-up, not a spike: the bill is right. Exported so that the
- * cause text and the money cannot disagree about which meters these are.
- */
-/** The partition that keeps unlike meters out of the same group. */
 export function outcomeKey(money: MeterMoney): string {
   return `${money.direction}|${money.subCause}`;
 }
@@ -66,9 +40,6 @@ export function priceMeter(item: MeterCase, tariff: Tariff): MeterMoney {
 
   if (rule === "U1") {
     if (isCatchUp(item) && perNight !== null) {
-      // The reading gap accounts for the whole jump, so there is nothing to
-      // fix and nobody to send. It still belongs in the summary, as a line
-      // saying so, or the same meter gets chased again tomorrow.
       return none(
         "catch_up",
         `U1: ${gap} nights of use arrived in one reading (${perNight.toFixed(1)} kWh a night ` +
@@ -165,9 +136,6 @@ export function priceMeter(item: MeterCase, tariff: Tariff): MeterMoney {
     );
   }
 
-  // A Medium rule with no formula of its own, E5 among them: the reading is
-  // worth checking but nothing in these files says the bill moved. Saying zero
-  // and saying why beats inventing a number.
   return none(
     "bill_effect_unknown",
     `${rule}: this data does not show the bill moving. Flagged for a check, not for a credit.`,
@@ -190,7 +158,6 @@ export function sumMoney(parts: MeterMoney[]): GroupMoney {
 
   let direction: BillDirection = "none";
   if (totals.has("held")) {
-    // A held bill outranks the rest: nothing is billed at all until it is fixed.
     direction = "held";
   } else if (totals.size === 1) {
     const only = [...totals.keys()][0];
@@ -204,9 +171,6 @@ export function sumMoney(parts: MeterMoney[]): GroupMoney {
 
   return {
     direction,
-    // Grouping keeps one sub-cause per group, so this is a single label in
-    // practice; joining rather than picking means a regression shows up in the
-    // report instead of hiding behind the first meter in the list.
     subCause: subCauses.join("+"),
     aedPerNight,
     aedTotal,

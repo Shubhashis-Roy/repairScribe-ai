@@ -23,7 +23,6 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
   };
 }
 
-/** An HTTP-shaped error, the way the SDK surfaces one. */
 export function apiError(status: number, message: string): Error {
   return Object.assign(new Error(message), { status });
 }
@@ -32,7 +31,6 @@ export interface FakeProvider extends LlmProvider {
   calls: ProviderRequest[];
 }
 
-/** Returns each scripted outcome in turn; an Error is thrown instead of returned. */
 export function fakeProvider(outcomes: (ProviderResult | Error)[]): FakeProvider {
   const calls: ProviderRequest[] = [];
   let index = 0;

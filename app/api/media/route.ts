@@ -14,7 +14,6 @@ const CONTENT_TYPES: Record<string, string> = {
   ".webp": "image/webp",
 };
 
-/** Serves an attachment the customer sent. readStoredFile does the confining. */
 export async function GET(request: Request): Promise<Response> {
   try {
     const path = new URL(request.url).searchParams.get("path");

@@ -17,17 +17,6 @@ import type { LlmProvider } from "../src/core/shared/provider.ts";
 import { apiError, testConfig } from "./helpers/fakes.ts";
 import { twoJobNight } from "./helpers/partB.ts";
 
-/**
- * What a reviewer is allowed to be shown.
- *
- * A work order in front of a site engineer at seven in the morning must not
- * contain a provider's JSON, an exception name or an HTTP status: none of it
- * is actionable, and all of it makes a working fallback look like a crash.
- * The same detail is genuinely useful to whoever debugs the run, so it is kept
- * - in triage.json and the run log, and nowhere a reviewer looks.
- */
-
-/** The body Gemini actually returned during the record run that prompted this. */
 const PROVIDER_ERROR =
   '{"error":{"code":503,"message":"This model is currently experiencing high demand. ' +
   'Spikes in demand are usually temporary. Please try again later.","status":"UNAVAILABLE"}}';
@@ -39,7 +28,6 @@ function failingProvider(): LlmProvider {
   };
 }
 
-/** A night where the AI pass ran and every call fell over. */
 async function reportWithFailedAi(): Promise<TriageReport> {
   const report = runTriage({
     dir: twoJobNight(),
@@ -59,12 +47,6 @@ async function reportWithFailedAi(): Promise<TriageReport> {
   return report;
 }
 
-/**
- * The shapes that mean "this leaked from a machine": JSON, an exception name,
- * an HTTP status code. Plain lowercase "error" is left alone deliberately -
- * "a software or decoding error in the reading pipeline" is R3's cause in the
- * rule table, and banning the word would mean lying about the rule.
- */
 const LEAKS: { pattern: RegExp; what: string }[] = [
   { pattern: /[{}]/, what: "JSON braces" },
   { pattern: /Error\b/, what: "an exception name" },
@@ -77,7 +59,6 @@ function leaksIn(text: string): string[] {
   return LEAKS.filter(({ pattern }) => pattern.test(text)).map(({ what }) => what);
 }
 
-/** Every string the review page puts in front of a person. */
 function reviewerText(group: ReviewGroupView): string[] {
   return [
     group.title,
@@ -109,7 +90,6 @@ describe("nothing a machine said reaches the reviewer", () => {
       for (const text of reviewerText(group)) {
         expect(leaksIn(text), `"${text}"`).toEqual([]);
       }
-      // The fallback is explained, in one line, in words.
       expect(group.textSource).toBe("template");
       expect(group.textNote).toBe(
         "AI wording unavailable (AI service busy or check failed); standard wording used.",
@@ -121,10 +101,7 @@ describe("nothing a machine said reaches the reviewer", () => {
     const report = await reportWithFailedAi();
     const markdown = renderSummary(report);
 
-    // Line by line, so a failure names the line that leaked.
     for (const line of markdown.split("\n")) {
-      // The provenance line names the folder the files came from; a path is
-      // not a machine talking, and the folder is the reviewer's own.
       if (line.startsWith("Generated ")) continue;
       expect(leaksIn(line), line).toEqual([]);
     }
@@ -135,7 +112,6 @@ describe("nothing a machine said reaches the reviewer", () => {
   it("still keeps the real reason where it is useful", async () => {
     const report = await reportWithFailedAi();
 
-    // triage.json carries it: text.notes for the run, textNotes per job.
     expect(report.text.notes.join(" ")).toContain("503");
     expect(report.groups[0]?.textNotes.join(" ")).toContain("LLMUnavailableError");
   });
@@ -148,7 +124,6 @@ describe("nothing a machine said reaches the reviewer", () => {
     });
     const view = buildView(report, readReview("/nonexistent", report.night));
 
-    // --no-ai: the standard wording is simply the wording, not a fallback.
     expect(view.groups.every((group) => group.textNote === null)).toBe(true);
     expect(renderSummary(report)).not.toContain("AI wording unavailable");
   });
@@ -255,7 +230,6 @@ describe("how the money was worked out", () => {
     });
 
   it("rolls several meters on one method into a single line", () => {
-    // A group of nine T2 meters, all held at their own usual night.
     const group = report.groups[0]!;
     const held = Array.from({ length: 9 }, (_, index) => ({
       ...partsFor(group)[0]!,
@@ -277,7 +251,6 @@ describe("how the money was worked out", () => {
       "T2: readings cannot be trusted, so each bill is held or estimated at the unit's " +
         "usual night: 9 meters, 309.6 kWh a night in total.",
     );
-    // The detail is kept, one entry per meter, with the rule prefix dropped.
     expect(basis.perMeter).toHaveLength(9);
     expect(basis.perMeter[0]?.meterId).toBe("MTR-B0300");
     expect(basis.perMeter[0]?.line.startsWith("T2:")).toBe(false);

@@ -3,12 +3,6 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
-/**
- * The human approval step. Nothing here decides anything: approve and reject
- * post to routes that call dispatcher.ts, and a refusal ("call the customer
- * back first") comes back from core as a plain sentence we show as-is.
- */
-
 interface TicketAttachment {
   type: "voice" | "image";
   file: string;
@@ -69,7 +63,6 @@ interface PanelMachine {
   location_in_site: string;
 }
 
-/** Looked up from the register by the API. Internal only; never shown in chat. */
 interface CustomerPanel {
   verified: boolean;
   phone: string;
@@ -93,11 +86,6 @@ interface ApprovalResponse {
   usedEnglishFallback?: boolean;
 }
 
-/**
- * Every time on this page is Dubai time and says so. A dispatcher reading an
- * unlabelled timestamp in their own browser's zone could agree a visit for
- * the wrong hour, and the customer is the one who waits in.
- */
 const DUBAI = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Dubai",
   year: "numeric",
@@ -111,18 +99,11 @@ const DUBAI = new Intl.DateTimeFormat("en-GB", {
 function dubaiTime(iso: string): string {
   const when = new Date(iso);
   if (Number.isNaN(when.getTime())) return iso;
-  // en-GB gives "08/12/2026, 10:30"; the comma reads badly next to a label.
   return `${DUBAI.format(when).replace(",", "")} Dubai`;
 }
 
-/** The same teal as the chat page's bar, so the two pages look related. */
 const BRAND = "#075E54";
 
-/**
- * Checked here as well as in the API. The API is the real guard; this is so
- * the dispatcher learns the form is incomplete without a round trip, and
- * learns about EVERY empty field at once rather than one per attempt.
- */
 const APPROVAL_FIELDS = [
   { key: "date", label: "a date" },
   { key: "windowFrom", label: "a start time" },
@@ -158,11 +139,8 @@ export default function DispatcherPage() {
   const [dispatcherName, setDispatcherName] = useState("");
   const [calledBack, setCalledBack] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
-  /** Which approval fields were empty on the last attempt, so they can be marked. */
   const [missing, setMissing] = useState<ApprovalField[]>([]);
 
-  // Written as a promise chain, not async/await: the state updates then happen
-  // in callbacks, which is what the React lint rule wants from an effect.
   const load = useCallback(
     (): Promise<void> =>
       fetch("/api/dispatcher/queue")
@@ -199,7 +177,6 @@ export default function DispatcherPage() {
     setMissing([]);
   }, []);
 
-  /** Typing into a field it complained about should clear the complaint. */
   function fill(field: ApprovalField, set: (value: string) => void) {
     return (value: string): void => {
       set(value);
@@ -213,8 +190,6 @@ export default function DispatcherPage() {
       ? "border-red-400 bg-red-50 ring-1 ring-red-300"
       : "border-neutral-300";
 
-  // A panel over the page has to close the way every other one does, or the
-  // only way out is hunting for the X.
   useEffect(() => {
     if (!selectedId) return;
 
@@ -222,7 +197,6 @@ export default function DispatcherPage() {
       if (event.key === "Escape") close();
     }
     document.addEventListener("keydown", closeOnEscape);
-    // The queue behind the drawer scrolling under the cursor reads as a bug.
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
@@ -329,8 +303,6 @@ export default function DispatcherPage() {
         </div>
       </header>
 
-      {/* While the drawer is open it covers this, so the same message is
-          shown inside the drawer instead. */}
       {error && !selected && (
         <p className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-900">
           {error}
@@ -412,8 +384,6 @@ export default function DispatcherPage() {
 
       {selected && ticket && (
         <div className="fixed inset-0 z-40 flex justify-end">
-          {/* Dimming the queue is what makes the drawer read as "on top of"
-              rather than "part of" the page. Clicking it closes, as expected. */}
           <button
             type="button"
             aria-label="Close the ticket"
@@ -425,9 +395,6 @@ export default function DispatcherPage() {
             role="dialog"
             aria-modal="true"
             aria-label={`Ticket ${selected.ticket_id}`}
-            /* Wider than the usual half-screen slide-over: this one carries a
-               summary, the customer record and the approval form side by side,
-               and at 50% the two columns are too narrow to read. */
             className="relative flex h-full w-full flex-col overflow-hidden border-l border-neutral-300 bg-neutral-50 shadow-2xl md:w-[85%] lg:w-[70%]"
           >
             <div className="flex items-start justify-between gap-3 border-b border-neutral-200 bg-white px-5 py-3">
@@ -719,12 +686,6 @@ function CloseIcon() {
   );
 }
 
-/**
- * A ticket somebody has already decided. The form is replaced rather than
- * disabled: a greyed-out date box invites a second dispatcher to try anyway,
- * and the only thing they actually need to see is what was agreed and who
- * agreed it.
- */
 function DecidedCard({ envelope }: { envelope: Envelope }) {
   const approved = envelope.dispatcher_state === "approved";
   return (
@@ -755,12 +716,6 @@ function DecidedCard({ envelope }: { envelope: Envelope }) {
   );
 }
 
-/**
- * Who the dispatcher is about to phone. For a verified sender this is the
- * register; for an unverified one it is only what they claimed, and the panel
- * says so in red rather than quietly showing claims in the same style as
- * facts. None of it is ever sent to the customer.
- */
 function CustomerCard({ panel }: { panel: CustomerPanel }) {
   if (!panel.verified) {
     return (

@@ -2,11 +2,6 @@ import { describe, expect, it } from "vitest";
 import { intake } from "../src/core/partA/intake.ts";
 import { fakeLlmClient } from "./helpers/partA.ts";
 
-/**
- * A photo or a voice note with words typed beside it. WhatsApp sends that as
- * one message, so the words must reach the model with the file, not be lost.
- */
-
 const BYTES = new Uint8Array([1, 2, 3]);
 
 function readablePhoto() {
@@ -36,7 +31,6 @@ describe("a photo sent with a caption", () => {
 
     expect(result.modelText).toContain("Compressor stopped");
     expect(result.modelText).toContain("VRF-HD-4410");
-    // The ticket's record of what the customer said keeps their own words.
     expect(result.originalText).toContain("Compressor stopped");
     expect(result.problem).toBeNull();
   });
@@ -63,10 +57,8 @@ describe("a photo sent with a caption", () => {
       llm,
     );
 
-    // No fixed fallback: there are words to answer.
     expect(result.problem).toBeNull();
     expect(result.modelText).toContain("Our AC is not cooling");
-    // But the model is told the photo failed, and the ticket keeps it too.
     expect(result.modelText).toContain("too blurry");
     expect(result.attachment?.problem).toBe("too blurry");
   });
@@ -77,7 +69,6 @@ describe("a photo sent with a caption", () => {
       readablePhoto(),
     );
 
-    // resolveReplyLanguage reads originalText, so the caption has to be in it.
     expect(result.originalText).toContain("المكيف");
   });
 
@@ -101,8 +92,6 @@ describe("what the customer is shown as their own message", () => {
 
     expect(result.customerText).toBe("Compressor stopped");
     expect(result.customerText).not.toContain("nameplate");
-    // Nor does our reading of the photo reach the ticket's record of what the
-    // customer said. It is attributed to the attachment instead.
     expect(result.originalText).toBe("Compressor stopped");
     expect(result.attachment?.description_en).toBe("A nameplate on an outdoor unit.");
   });
@@ -129,7 +118,6 @@ describe("what the customer is shown as their own message", () => {
     const result = await intake({ type: "voice", fileName: "note.m4a", bytes: BYTES }, llm);
 
     expect(result.customerText).toBe("کمپریسر بند ہے");
-    // The English is for the ticket's readers, not for the sender's own bubble.
     expect(result.customerText).not.toContain("The compressor has stopped");
   });
 

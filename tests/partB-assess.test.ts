@@ -41,8 +41,6 @@ describe("a rule that blames how the meter was fitted", () => {
         firstFlaggedNight: "2026-11-26",
         priorFlowNightsSeen: 13,
         priorForwardFlowNights: 13,
-        // Temperatures deliberately useless here: only the flow history can
-        // decide an F1, and this pins which history the rule table picked.
         priorNightsSeen: 13,
         priorNormalNights: 0,
       }),
@@ -54,7 +52,6 @@ describe("a rule that blames how the meter was fitted", () => {
 
     const assessment = assess(members);
     expect(assessment.confidence).toBe("cannot_tell");
-    // What the history shows, not a verdict on the textbook cause.
     expect(assessment.confidenceReason).toContain("was not there from installation");
     expect(assessment.confidenceReason).not.toContain("cannot be the cause");
     expect(assessment.confidenceReason).toContain("26 Nov 2026");
@@ -62,8 +59,6 @@ describe("a rule that blames how the meter was fitted", () => {
   });
 
   it("keeps the textbook cause when the meter has no clean history behind it", () => {
-    // A meter fitted backwards on day one never ran forwards, so there is
-    // nothing to contradict and no reason to hedge.
     const members = [
       meterCase({
         meterId: "M1",

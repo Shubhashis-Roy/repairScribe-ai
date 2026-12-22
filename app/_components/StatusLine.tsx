@@ -10,11 +10,6 @@ interface Status {
   deskStatus: string;
 }
 
-/**
- * Fetched in the browser rather than rendered on the server, so the home page
- * stays static and the banner still shows the mode the server is running in
- * right now.
- */
 export default function StatusLine() {
   const [status, setStatus] = useState<Status | null>(null);
   const [error, setError] = useState<string | null>(null);

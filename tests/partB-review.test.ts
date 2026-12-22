@@ -20,19 +20,8 @@ import type { TriageReport } from "../src/core/partB/types.ts";
 import { createNullLogger } from "../src/core/shared/logger.ts";
 import { twoJobNight } from "./helpers/partB.ts";
 
-/**
- * Step 3: the review step, without a browser.
- *
- * The page is a thin layer over this file, so everything worth proving is
- * provable here: that a decision is recorded, that an edit keeps the draft it
- * replaced, that a rejection without a reason is refused, that the history
- * only ever grows, and that re-running the triage does not quietly throw a
- * night's decisions away.
- */
-
 const NIGHT = "2026-11-26";
 
-/** A real triage report on disk, in a throwaway data root. */
 function triaged(): { root: string; report: TriageReport } {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "chs-review-"));
   const report = runTriage({
@@ -70,7 +59,6 @@ describe("recording a decision", () => {
     expect(view.counts.approved).toBe(1);
     expect(view.counts.pending).toBe(view.groups.length - 1);
 
-    // The triage is the machine's account of the night and is left alone.
     const onDisk = fs.readFileSync(path.join(root, NIGHT, "triage.json"), "utf8");
     expect(JSON.parse(onDisk)).toEqual(JSON.parse(JSON.stringify(report)));
   });
@@ -91,7 +79,6 @@ describe("recording a decision", () => {
     expect(decision.status).toBe("edited_approved");
     expect(decision.originalText).toBe(original);
     expect(decision.editedText).toContain("riser key");
-    // The draft itself is untouched; the edit lives beside it.
     expect(readTriage(root, NIGHT).groups[0]!.workOrder.title).toBe(target.workOrder.title);
   });
 
@@ -108,7 +95,6 @@ describe("recording a decision", () => {
       }),
     ).toThrow(ReviewError);
 
-    // And nothing was written: a refused decision is not a decision.
     expect(readReview(root, NIGHT).history).toHaveLength(0);
   });
 
@@ -164,7 +150,6 @@ describe("the history", () => {
 
     const history = readReview(root, NIGHT).history;
     expect(history).toHaveLength(2);
-    // The first decision is still there, unchanged, with its own name and time.
     expect(history[0]).toMatchObject({
       seq: 1,
       action: "approve",
@@ -173,7 +158,6 @@ describe("the history", () => {
     });
     expect(history[1]).toMatchObject({ seq: 2, action: "reject", reviewer: "Omar" });
 
-    // The status is the last word, not the first.
     const row = second.view.groups.find((group) => group.id === target.id)!;
     expect(row.status).toBe("rejected");
     expect(row.decision?.reason).toContain("old register");
@@ -191,8 +175,6 @@ describe("re-running the triage", () => {
       now: at(10),
     });
 
-    // The same night, triaged again from the same files: triage.json is
-    // rewritten, review.json is not.
     const again = runTriage({
       dir: twoJobNight(),
       logger: createNullLogger(),
@@ -217,7 +199,6 @@ describe("re-running the triage", () => {
       now: at(10),
     });
 
-    // A night whose grouping came out differently: same job, new id.
     const renamed: TriageReport = {
       ...report,
       groups: report.groups.map((group) =>
@@ -228,7 +209,6 @@ describe("re-running the triage", () => {
 
     const view = loadView(root)!;
     expect(view.groups.every((group) => group.status === "pending")).toBe(true);
-    // The decision is not deleted - it is kept, and counted as no longer joined.
     expect(view.orphanedDecisions).toBe(1);
     expect(readReview(root, NIGHT).history).toHaveLength(1);
   });
@@ -269,7 +249,6 @@ describe("the list the page draws", () => {
     expect(byOwner.length).toBeGreaterThan(0);
     expect(byOwner.every((group) => group.owner === owner)).toBe(true);
 
-    // No filter set means everything, not nothing.
     expect(view.groups.filter((group) => matchesFilter(group, {}))).toHaveLength(
       view.groups.length,
     );
@@ -288,11 +267,6 @@ describe("the list the page draws", () => {
   });
 });
 
-/**
- * The name is asked for on each job, next to the buttons, because a night's
- * jobs are split between people. These two tests are what the page's disabled
- * buttons are only a convenience for: the refusal has to live here.
- */
 describe("who decided", () => {
   it("refuses a decision nobody signed, whatever the action", () => {
     const { root, report } = triaged();
@@ -318,7 +292,6 @@ describe("who decided", () => {
       }),
     ).toThrow(ReviewError);
 
-    // Nothing was written: an unsigned decision is not half-recorded.
     expect(readReview(root, NIGHT).history).toHaveLength(0);
   });
 
@@ -341,14 +314,12 @@ describe("who decided", () => {
       now: at(25),
     });
 
-    // One name per decision, not one name per page.
     const history = readReview(root, NIGHT).history;
     expect(history.map((entry) => [entry.groupId, entry.reviewer])).toEqual([
       [first.id, "Aisha"],
       [second.id, "Omar"],
     ]);
 
-    // 05:10 UTC is 09:10 in the office that reads this.
     const approved = view.groups.find((group) => group.id === first.id)!;
     expect(approved.decisionLine).toBe("Approved by Aisha, 26 Nov 2026, 09:10 Dubai time");
     expect(approved.earlier).toHaveLength(0);
@@ -357,7 +328,6 @@ describe("who decided", () => {
     expect(rejected.decisionLine).toBe("Rejected by Omar, 26 Nov 2026, 09:25 Dubai time");
     expect(rejected.decision?.reason).toContain("old register");
 
-    // A job nobody has looked at says nothing about who looked at it.
     for (const group of view.groups) {
       if (group.status === "pending") expect(group.decisionLine).toBeNull();
     }

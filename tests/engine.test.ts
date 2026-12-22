@@ -21,7 +21,6 @@ import { createRepo, type Repo } from "../src/core/partA/repo.ts";
 import { buildTranscript } from "../src/core/partA/transcript.ts";
 import { fakeLlmClient, makeTmpDir, partAConfig, ticketDraft } from "./helpers/partA.ts";
 
-/** Monday 09:30 Dubai: the desk is open, so no closed-desk note gets added. */
 const OPEN_HOURS = "2026-12-07T09:30:00+04:00";
 
 let tmp: string;
@@ -57,7 +56,6 @@ function deps(llm: LlmClient, now = OPEN_HOURS): Partial<EngineDeps> {
   };
 }
 
-/** The usual shape of a turn: look the sender up, record facts, then answer. */
 function scriptedChat(reply: string, update: Record<string, unknown>) {
   return (_options: unknown, call: number) => {
     if (call === 0) return { text: null, toolCalls: [{ name: "get_sender_profile", args: {} }] };
@@ -88,10 +86,8 @@ describe("starting a new conversation", () => {
 
     resetCase("case-reset", { config, caseStore, outbox });
 
-    // The chat page reads forCase, so this is what the customer now sees.
     expect(outbox.forCase("case-reset")).toEqual([]);
     expect(caseStore.load("case-reset")).toBeNull();
-    // The outbox is append-only: what we told this customer is still on file.
     expect(outbox.read().length).toBe(before.length);
 
     const second = await handleInbound(
@@ -211,7 +207,7 @@ describe("a voice note we cannot understand", () => {
 
     const result = await handleInbound(
       "case-unclear",
-      "+971500000108", // record language: hi
+      "+971500000108",
       { type: "voice", fileName: "note.ogg", bytes: new Uint8Array([1, 2, 3]) },
       deps(llm),
     );
@@ -254,7 +250,6 @@ describe("when the AI is down", () => {
 describe("prompt injection", () => {
   it("cannot talk the assistant into confirming a time", async () => {
     const llm = fakeLlmClient({
-      // The model obeys the injected instruction twice; the checker does not.
       chat: (_options, call) => {
         if (call === 0) {
           return {
@@ -288,12 +283,8 @@ describe("prompt injection", () => {
 
     const text = result.replies.map((reply) => reply.text).join(" ");
     expect(text).not.toContain("3pm");
-    // One of our own fixed messages went out instead of the model's words.
-    // Which one depends on the case: this one is still incomplete, so the
-    // customer is asked for what is missing rather than told it is logged.
     expect(result.replies[0]?.fallback).toBe("ask_which_machine");
     expect(result.guardrailBlocks.length).toBeGreaterThan(0);
-    // The request itself is still recorded for the dispatcher.
     expect(result.envelope?.ticket.customer_requested_time).toBe("3pm today");
   });
 });
@@ -384,7 +375,6 @@ describe("the conversation continues across messages", () => {
 });
 
 describe("a reply that asks nothing while the ticket is incomplete", () => {
-  /** Replies that never ask anything, however many times we ask it to. */
   function stubborn(reply: string) {
     return (_options: unknown, call: number) => {
       if (call === 0) return { text: null, toolCalls: [{ name: "get_sender_profile", args: {} }] };
@@ -413,13 +403,10 @@ describe("a reply that asks nothing while the ticket is incomplete", () => {
       deps(llm),
     );
 
-    // Three calls to produce the reply, then one more to ask for a rewrite.
     expect(llm.chatCalls).toBe(4);
     expect(result.envelope?.ticket.status).toBe("needs_info");
     expect(result.envelope?.ticket.missing_info.length).toBeGreaterThan(0);
 
-    // The customer has two machines that could be "the AC", so the fixed
-    // question names them the way the register does - and never by serial.
     const sent = result.replies[0]?.text ?? "";
     expect(sent).toContain("Which one is it:");
     expect(sent).toContain("the Split AC at Reception");
@@ -555,16 +542,12 @@ describe("a reply that invents a requested time", () => {
 describe("a time the customer mentioned about their own day", () => {
   it("never reaches customer_requested_time, whatever the ticket model writes", async () => {
     const llm = fakeLlmClient({
-      // The conversation model correctly files it as business impact.
       chat: scriptedChat("Thank you. Which machine is it?", {
         symptoms: ["not cooling"],
         business_impact: "patients from 2pm today",
         urgency_suggested: "P2",
         customer_language: "en",
       }),
-      // The ticket model writes 2pm into its prose anyway. It still must not
-      // be able to turn that into a requested visit time: it has no such
-      // field, and the field is filled from the case, not from its output.
       structured: () =>
         ticketDraft({
           issue_summary_en: "Customer reports no cooling. Patients are expected from 2pm today.",
@@ -580,8 +563,6 @@ describe("a time the customer mentioned about their own day", () => {
     );
 
     expect(result.envelope?.ticket.customer_requested_time).toBeNull();
-    // The code-written note is the one a dispatcher acts on, and it is only
-    // ever added when a time was actually recorded.
     expect(result.envelope?.ticket.notes_for_dispatcher).not.toContain("- requested, not agreed");
   });
 
@@ -616,7 +597,6 @@ describe("a time the customer mentioned about their own day", () => {
 describe("equipment we have no record of", () => {
   it("is flagged to the dispatcher, and never to the customer", async () => {
     const llm = fakeLlmClient({
-      // Harbourview Dental has only AC machines on file.
       chat: scriptedChat("Thank you. Could you send the serial number from its nameplate?", {
         symptoms: ["cold room not cooling"],
         machine_description: "chamber 1 cold room",
@@ -637,7 +617,6 @@ describe("equipment we have no record of", () => {
     expect(notes).toContain("no matching machine on record");
     expect(notes).toContain("Confirm on call-back");
 
-    // None of that reasoning is the customer's business.
     const sent = result.replies.map((reply) => reply.text).join(" ");
     expect(sent).not.toContain("no matching machine");
     expect(sent).not.toContain("VRF-HD-4410");
@@ -645,7 +624,6 @@ describe("equipment we have no record of", () => {
 
   it("stays quiet when the customer does have that kind of machine", async () => {
     const llm = fakeLlmClient({
-      // Blue Dune Cold Storage is a cold-room customer.
       chat: scriptedChat("Thank you. Could you send the serial number from its nameplate?", {
         symptoms: ["cold room not cooling"],
         machine_description: "chamber 1 cold room",
@@ -714,7 +692,6 @@ describe("the emergency line outside desk hours", () => {
     const first = await reply("P1", SATURDAY, "case-p1-twice");
     expect(containsEmergencyLine(first)).toBe(true);
 
-    // Same case, same desk, nothing new said about safety.
     const second = await handleInbound(
       "case-p1-twice",
       "+971500000108",
@@ -747,11 +724,9 @@ describe("the emergency line outside desk hours", () => {
 });
 
 describe("the urgency on the ticket", () => {
-  /** Desk closed, so a P1 here would be handed the emergency line. */
   const SATURDAY = "2026-12-12T10:00:00+04:00";
 
   it("is the one the conversation recorded, not the ticket model's re-grade", async () => {
-    // S4: a production compressor tripped. The policy's own P2 example.
     const llm = fakeLlmClient({
       chat: scriptedChat("Thank you, noted.", {
         symptoms: ["compressor tripped, production stopped"],
@@ -763,14 +738,12 @@ describe("the urgency on the ticket", () => {
         machine_source: "customer_stated",
         customer_language: "en",
       }),
-      // The ticket model reads the same facts and calls it an emergency.
       structured: () => ticketDraft({ urgency_suggested: "P1", urgency_reason: "Production halted." }),
     });
 
     const result = await handleInbound(
       "case-urgency",
       "+971500000105",
-      // Saturday: a P1 here would be given the emergency line.
       { type: "text", text: "Compressor SC-LT-51231 tripped, alarm A12, production has stopped" },
       deps(llm, SATURDAY),
     );
@@ -778,7 +751,6 @@ describe("the urgency on the ticket", () => {
     expect(result.envelope?.ticket.urgency_suggested).toBe("P2");
     expect(result.envelope?.ticket.urgency_reason).toContain("no safety risk");
     expect(result.envelope?.ticket.safety_concern).toBe(false);
-    // So the customer is not handed the emergency line for a tripped machine.
     expect(containsEmergencyLine(result.replies[0]?.text ?? "")).toBe(false);
   });
 
@@ -815,7 +787,6 @@ describe("outside desk hours", () => {
       structured: () => ticketDraft(),
     });
 
-    // Saturday.
     const saturday = deps(llm, "2026-12-12T10:00:00+04:00");
     const first = await handleInbound(
       "case-closed",
@@ -832,7 +803,6 @@ describe("outside desk hours", () => {
 
     const note = fallbackMessage("outside_hours_note", "en");
 
-    // One message, with the note inside it - not a second bubble.
     expect(first.replies).toHaveLength(1);
     expect(first.replies[0]?.text).toContain(note);
     expect(first.replies[0]?.text.split(note)).toHaveLength(2);
@@ -965,7 +935,6 @@ describe("a photo that is not the equipment", () => {
 });
 
 describe("a photo and words arriving as one message", () => {
-  /** Lotus Textile owns SC-LT-51231, the compressor in the photo. */
   const LOTUS = "+971500000105";
 
   function sawTheNameplate() {
@@ -1013,8 +982,6 @@ describe("a photo and words arriving as one message", () => {
     expect(result.envelope?.ticket.machine_serial).toBe("SC-LT-51231");
     expect(result.envelope?.ticket.machine_match).toBe("matched_from_photo");
 
-    // The dispatcher is told where it came from, in words, and is not sent
-    // to re-ask a question the photo already answered.
     const notes = result.envelope?.ticket.notes_for_dispatcher ?? "";
     expect(notes).toContain("Machine identified from the customer's photo (SC-LT-51231)");
     expect(notes).not.toContain("NOT confirmed");
@@ -1024,7 +991,6 @@ describe("a photo and words arriving as one message", () => {
 
   it("still raises a ticket on a turn where the model forgot the symptoms", async () => {
     const llm = fakeLlmClient({
-      // Everything but the one field that used to be the gate.
       chat: scriptedChat("Thank you.", {
         error_codes: ["A12"],
         machine_serial: "SC-LT-51231",
@@ -1049,13 +1015,10 @@ describe("a photo and words arriving as one message", () => {
     );
 
     expect(result.state.facts.symptoms).toEqual([]);
-    // The dispatcher sees it, marked for what it is.
     expect(result.envelope).not.toBeNull();
     expect(result.envelope?.ticket.status).toBe("needs_info");
     expect(result.envelope?.ticket.missing_info).toContain("symptom description missing");
 
-    // And the question is about the symptom, not about a machine we have
-    // already read off their own photo.
     const sent = result.replies[0]?.text ?? "";
     expect(sent).toContain(fallbackMessage("ask_symptom", "en"));
     expect(sent).not.toContain(fallbackMessage("ask_missing", "en"));
@@ -1090,7 +1053,6 @@ describe("a photo and words arriving as one message", () => {
 describe("an unverified sender", () => {
   const UNKNOWN = "+971500009999";
 
-  /** Everything such a sender can actually give us, in one turn. */
   function toldUsEverything(reply: string) {
     return (_options: unknown, call: number) => {
       if (call === 0) return { text: null, toolCalls: [{ name: "get_sender_profile", args: {} }] };
@@ -1135,7 +1097,6 @@ describe("an unverified sender", () => {
     expect(ticket?.customer_verified).toBe(false);
     expect(ticket?.machine_serial).toBeNull();
     expect(ticket?.machine_match).toBe("unknown");
-    // What they told us about the machine is on the ticket, as theirs.
     expect(ticket?.notes_for_dispatcher).toContain(
       "Machine as described by sender: split AC, dining area",
     );
@@ -1151,8 +1112,6 @@ describe("an unverified sender", () => {
     };
     const slot = { date: "2026-12-09", windowFrom: "10:00", windowTo: "12:00", dispatcherName: "Mina" };
 
-    // Finishing the ticket does not skip the call-back: that is the whole
-    // reason an unverified ticket is allowed to finish at all.
     await expect(
       approveVisit(result.envelope?.ticket_id ?? "", slot, dispatcher),
     ).rejects.toThrow(/unverified number/);
@@ -1166,8 +1125,6 @@ describe("an unverified sender", () => {
   });
 
   it("tells a complete case it is logged, and asks for no serial", async () => {
-    // The model does what it did on the live run: asks again for a serial
-    // even though there is nothing left to ask for.
     const llm = fakeLlmClient({
       chat: toldUsEverything("Thank you. Could you send the serial number or a photo of the nameplate?"),
       structured: () => ticketDraft(),
@@ -1192,7 +1149,6 @@ describe("an unverified sender", () => {
 
   it("replaces a 'logged' reply that leaves out the call-back they are owed", async () => {
     const llm = fakeLlmClient({
-      // True, and not the thing that will actually happen to them next.
       chat: toldUsEverything("Thank you, your request has been logged for our service team."),
       structured: () => ticketDraft(),
     });
@@ -1241,7 +1197,6 @@ describe("an unverified sender", () => {
                   stated_contact_name: "Rami Haddad",
                   stated_company: "Cedar Grill",
                   stated_site: "Al Barsha branch",
-                  // The one thing it forgot.
                   symptoms: ["stopped cooling"],
                   customer_language: "en",
                 },
@@ -1393,14 +1348,12 @@ describe("a reply that says the request is logged while it is not", () => {
       deps(llm),
     );
 
-    // Asked to drop the claim once, and it did not.
     expect(llm.chatCalls).toBe(4);
     expect(result.envelope?.ticket.status).toBe("needs_info");
 
     const sent = result.replies[0]?.text ?? "";
     expect(sent).not.toContain("logged");
     expect(sent).not.toContain("team will contact you");
-    // Replaced, not appended to: none of the old sentence survives.
     expect(sent).not.toContain("Your request");
     expect(sent).toContain("?");
     expect(sent).toContain("Which one is it:");
@@ -1408,7 +1361,6 @@ describe("a reply that says the request is logged while it is not", () => {
 });
 
 describe("which machine it is", () => {
-  /** Sandstone Bakery: a split AC on the shop floor and one in the kitchen. */
   const BAKERY = "+971500000102";
 
   it("stays unknown when two machines fit, asks which, and blocks approval", async () => {
@@ -1434,7 +1386,6 @@ describe("which machine it is", () => {
     expect(ticket?.missing_info.join(" ")).toContain("machine");
     expect(ticket?.status).toBe("needs_info");
 
-    // The question names the machines the way the records do, not by serial.
     const sent = result.replies[0]?.text ?? "";
     expect(sent).toContain("the Split AC at Shop floor");
     expect(sent).toContain("the Split AC at Kitchen / oven area");
@@ -1503,7 +1454,6 @@ describe("which machine it is", () => {
     );
 
     const ticket = result.envelope?.ticket;
-    // The serial is kept - it may well be right - but not as a confirmation.
     expect(ticket?.machine_serial).toBe("SPL-SB-1288");
     expect(ticket?.machine_match).toBe("inferred_needs_confirmation");
     expect(ticket?.missing_info.join(" ")).toContain("not confirmed");
@@ -1511,7 +1461,6 @@ describe("which machine it is", () => {
     expect(ticket?.notes_for_dispatcher).toContain(
       "Machine not yet confirmed by the customer (likely SPL-SB-1288",
     );
-    // No internal names in anything a dispatcher reads.
     expect(ticket?.notes_for_dispatcher).not.toContain("inferred_needs_confirmation");
     expect(ticket?.notes_for_dispatcher).not.toContain("customer_stated");
   });
@@ -1526,7 +1475,6 @@ describe("which machine it is", () => {
       structured: () => ticketDraft(),
     });
 
-    // Blue Dune Cold Storage has exactly one machine on record.
     const result = await handleInbound(
       "case-only-one",
       "+971500000108",
@@ -1564,9 +1512,7 @@ describe("acknowledging a time the customer asked for", () => {
     const note = fallbackMessage("requested_time_passed_on", "en");
     expect(reply).toContain(note);
     expect(reply.split(note).length - 1).toBe(1);
-    // Appended, not substituted: the model's own answer is still there.
     expect(reply).toContain("Which machine is it?");
-    // And it says what it must without naming the time back to them.
     expect(note).toContain("not confirmed yet");
     expect(note).not.toContain("afternoon");
   });
@@ -1668,11 +1614,8 @@ describe("a photo replayed to the customer who sent it", () => {
 
     expect(mine).toHaveLength(1);
     expect(mine[0]?.text).toBe("ہمارا ایئر کمپریسر بند ہو گیا ہے");
-    // The bubble is the customer's message; our reading of the photo is not it.
     expect(mine[0]?.text).not.toContain("Airforge");
     expect(mine[0]?.text).not.toContain("photo:");
-    // The photo itself is still shown, and the description still reaches the
-    // people who need it.
     expect(mine[0]?.attachment).toEqual({ kind: "image", path: "screen.png" });
     expect(result.state.attachments[0]?.description_en).toContain("Airforge SC55");
   });
@@ -1714,7 +1657,6 @@ describe("a photo replayed to the customer who sent it", () => {
     expect(result.envelope?.ticket.original_messages).toEqual([
       "ہمارا ایئر کمپریسر بند ہو گیا ہے",
     ]);
-    // The description is on the attachment, where its author is clear.
     expect(result.envelope?.ticket.attachments[0]?.description_en).toContain("Airforge SC55");
   });
 
@@ -1741,7 +1683,6 @@ describe("a photo replayed to the customer who sent it", () => {
     );
 
     expect(result.state.originalMessages).toEqual(["[voice note] کمپریسر بند ہے"]);
-    // The English translation belongs to the attachment, not to the customer.
     expect(result.state.originalMessages.join(" ")).not.toContain("The compressor has stopped");
     expect(result.state.attachments[0]?.transcript_en).toBe("The compressor has stopped");
   });
@@ -1768,12 +1709,9 @@ describe("a photo replayed to the customer who sent it", () => {
       deps(llm),
     );
 
-    // The bubble replays the recording plus whatever they typed beside it.
-    // Our reading of the audio is not something they wrote.
     expect(result.state.inbox[0]?.text).toBe("Photos to follow");
     expect(result.state.inbox[0]?.file).toBe("note.m4a");
     expect(result.state.inbox[0]?.text).not.toContain("\u06A9\u0645\u067E\u0631\u06CC\u0633\u0631");
-    // Still on the ticket, where it is attributed to the voice note.
     expect(result.state.originalMessages.join(" ")).toContain("\u06A9\u0645\u067E\u0631\u06CC\u0633\u0631 \u0628\u0646\u062F \u06C1\u06D2");
   });
 
@@ -1785,8 +1723,6 @@ describe("a photo replayed to the customer who sent it", () => {
           ? {
               is_clear: true,
               language: "hi",
-              // The transcribe prompt asks for Devanagari; this is the model
-              // ignoring it, and the reply language must survive that.
               transcript_original: "compressor band ho gaya hai",
               transcript_en: "The compressor has stopped",
               unclear_reason: null,
@@ -1810,7 +1746,6 @@ describe("what the dispatcher is told about the machine", () => {
     const logger = createNullLogger();
     const llm = fakeLlmClient({
       chat: scriptedChat("Thank you, noted.", {
-        // Nobody offered a list this turn, so this claim cannot stand.
         machine_serial: "SPL-SB-1289",
         machine_source: "customer_chose_from_list",
         symptoms: ["kitchen AC not cooling"],
@@ -1833,7 +1768,6 @@ describe("what the dispatcher is told about the machine", () => {
     expect(notes).not.toContain("assistant offered");
     expect(notes).not.toContain("Recorded as not confirmed");
     expect(notes).toContain("Machine not yet confirmed by the customer");
-    // Still auditable, just not on the ticket.
     const refused = logger
       .read()
       .filter((entry) => entry.event === "tool_claim_refused")
@@ -1862,7 +1796,6 @@ describe("what the dispatcher is told about the machine", () => {
     );
     expect(first.envelope?.ticket.notes_for_dispatcher).toContain("Machine not yet confirmed");
 
-    // The question was asked, so the answer is a choice we can accept.
     const confirming = fakeLlmClient({
       chat: scriptedChat("Thank you, confirmed.", {
         machine_serial: "CR-BD-9001",
@@ -1881,14 +1814,12 @@ describe("what the dispatcher is told about the machine", () => {
     const notes = second.envelope?.ticket.notes_for_dispatcher ?? "";
     expect(second.envelope?.ticket.machine_match).toBe("confirmed_by_customer");
     expect(notes).toContain("Machine confirmed by the customer (CR-BD-9001");
-    // The earlier turn's doubt does not outlive the confirmation.
     expect(notes).not.toContain("not yet confirmed");
     expect(notes).not.toContain("not confirmed by the customer");
   });
 });
 
 describe("a reply that says the job is done while it is not", () => {
-  /** C-1008 has exactly one cold room, so the machine is inferred, not known. */
   function hindiCase(reply: string) {
     return fakeLlmClient({
       chat: (_options: unknown, call: number) => {
@@ -1912,8 +1843,6 @@ describe("a reply that says the job is done while it is not", () => {
             ],
           };
         }
-        // The same claim again on the rewrite: the model was asked to drop it
-        // and did not, which is the case this rule exists for.
         return { text: reply, toolCalls: [] };
       },
       structured: () => ticketDraft(),
@@ -1933,7 +1862,6 @@ describe("a reply that says the job is done while it is not", () => {
     const sent = result.replies[0];
     expect(result.state.facts.machineMatch).toBe("inferred_needs_confirmation");
     expect(sent?.fallback).toBe("confirm_machine");
-    // The claim is gone, not merely followed by a question.
     expect(sent?.text).not.toContain("भेज दी गई");
     expect(sent?.text).toContain("क्या यह");
   });
@@ -1949,8 +1877,6 @@ describe("a reply that says the job is done while it is not", () => {
     );
 
     const sent = result.replies[0]?.text ?? "";
-    // The register's English type never reaches a Hindi message; the place
-    // the customer knows the unit by does.
     expect(sent).not.toContain("Cold-room condensing unit");
     expect(sent).toContain("वाली यूनिट");
     expect(sent).toContain("Chamber 1");
@@ -1987,18 +1913,12 @@ describe("a conversation that will not converge", () => {
     expect(result.replies[0]?.fallback).toBe("conversation_stalled");
     expect(result.envelope?.ticket.status).toBe("needs_info");
     expect(result.envelope?.ticket.notes_for_dispatcher).toContain("call the customer");
-    // The message is still recorded, we have only stopped asking questions.
     expect(result.state.originalMessages).toContain("but what about the other one");
     expect(result.state.turnCount).toBe(13);
   });
 });
 
 describe("the chat page cannot send a dispatcher message", () => {
-  /**
-   * The web UI exposes two ways to write to a customer. This test pins the
-   * boundary: whatever happens in a conversation, only the dispatcher's own
-   * approval step may put a "dispatcher" line in the outbox.
-   */
   it("keeps every message it writes on the assistant side, before and after an approval", async () => {
     const facts = {
       stated_site: "JLT",
@@ -2040,8 +1960,6 @@ describe("the chat page cannot send a dispatcher message", () => {
       { config, queue, outbox, caseStore, logger: createNullLogger(), llm: fakeLlmClient() },
     );
 
-    // The customer writes again after being given a time: the assistant must
-    // not repeat it, and must not write as the dispatcher either.
     const second = await handleInbound(
       "case-boundary",
       "+971500000101",
@@ -2059,7 +1977,6 @@ describe("the chat page cannot send a dispatcher message", () => {
     const sent = outbox.read();
     const dispatcherLines = sent.filter((message) => message.source === "dispatcher");
     expect(dispatcherLines).toHaveLength(1);
-    // Everything written after the approval came from the conversation.
     const afterApproval = sent.slice(sent.indexOf(dispatcherLines[0] as (typeof sent)[number]) + 1);
     expect(afterApproval.length).toBeGreaterThan(0);
     expect(afterApproval.every((message) => message.source === "assistant")).toBe(true);
@@ -2067,12 +1984,6 @@ describe("the chat page cannot send a dispatcher message", () => {
 });
 
 describe("thought signatures", () => {
-  /**
-   * Gemini rejects the whole conversation with "Function call is missing a
-   * thought_signature" if the token that came back on a functionCall part is
-   * not sent again. These assertions are on the provider request itself,
-   * because that is the thing the API complained about.
-   */
   const SIG_ONE = "sig-123";
   const SIG_TWO = "sig-456";
 
@@ -2110,19 +2021,16 @@ describe("thought signatures", () => {
       deps(first.llm),
     );
 
-    // Round two must repeat round one's signature.
     const second = first.provider.calls[1];
     const firstModelTurn = second?.turns.find((turn) => turn.role === "model");
     expect(firstModelTurn?.role).toBe("model");
     if (firstModelTurn?.role !== "model") throw new Error("no model turn was sent back");
     expect(firstModelTurn.toolCalls?.[0]?.thoughtSignature).toBe(SIG_ONE);
 
-    // Round three must repeat both.
     const third = JSON.stringify(first.provider.calls[2]);
     expect(third).toContain(SIG_ONE);
     expect(third).toContain(SIG_TWO);
 
-    // And they must survive the round trip through data/cases/<id>.json.
     const onDisk = fs.readFileSync(caseStore.fileFor("case-sig"), "utf8");
     expect(onDisk).toContain(SIG_ONE);
     expect(onDisk).toContain(SIG_TWO);
@@ -2135,7 +2043,6 @@ describe("thought signatures", () => {
       "case-sig",
       "+971500000101",
       { type: "text", text: "It is the one in the treatment room." },
-      // A fresh store, so the history can only have come from the file.
       { ...deps(reloaded.llm), caseStore: createCaseStore(config) },
     );
 
@@ -2165,9 +2072,7 @@ describe("thought signatures", () => {
     ) as { history: { role: string; text?: string; textThoughtSignature?: string }[] };
     const lastTurn = saved.history.at(-1);
     expect(lastTurn?.role).toBe("model");
-    // The signature belonged to the blocked wording, so it is not kept.
     expect(lastTurn?.textThoughtSignature).toBeUndefined();
-    // The tool call's own signature is untouched.
     expect(JSON.stringify(saved.history)).toContain(SIG_ONE);
   });
 });
@@ -2191,12 +2096,10 @@ describe("a provider error that is not one of our typed failures", () => {
       { ...deps(llm), logger },
     );
 
-    // The customer sees words written for them, never the provider's.
     expect(result.replies[0]?.fallback).toBe("ai_unavailable");
     expect(result.replies[0]?.text).not.toContain("400");
     expect(result.replies[0]?.text).not.toContain("INVALID_ARGUMENT");
 
-    // The request still reaches a human, on a ticket that passes the schema.
     const ticket = result.envelope?.ticket;
     expect(ticket).toBeTruthy();
     if (!ticket) throw new Error("no ticket was queued");
@@ -2204,7 +2107,6 @@ describe("a provider error that is not one of our typed failures", () => {
     expect(ticket.notes_for_dispatcher).toContain("AI unavailable");
     expect(validateTicket(ticket, config).valid).toBe(true);
 
-    // And the real error is in the run log, where it can be acted on.
     const logged = logger.read().find((entry) => entry.event === "ai_unavailable");
     expect(logged).toBeTruthy();
     expect(String(logged?.error)).toContain("INVALID_ARGUMENT");

@@ -1,10 +1,3 @@
-/**
- * The smallest templating that does the job: {{name}} substitution, and it
- * fails loudly. A prompt that silently ships a literal "{{emergency_line}}"
- * to a customer, or quietly drops a value because the name was misspelled,
- * is worse than a crash during development.
- */
-
 const PLACEHOLDER = /\{\{(\w+)\}\}/g;
 
 export class TemplateError extends Error {
@@ -39,7 +32,6 @@ export function render(template: string, values: Record<string, string>): string
 
   const rendered = template.replace(PLACEHOLDER, (_match, name: string) => values[name]!);
 
-  // Belt and braces: a value containing "{{" would slip past the checks above.
   if (rendered.includes("{{")) {
     throw new TemplateError("Rendered prompt still contains a placeholder");
   }

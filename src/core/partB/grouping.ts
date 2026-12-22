@@ -1,20 +1,8 @@
 import { RECENTLY_INSTALLED_DAYS, daysBetween } from "./meterLevel.ts";
 import type { CalloutRow, MeterCase, RuleId, SharedCause } from "./types.ts";
 
-/**
- * Step 2 of the triage: put meters that probably share one cause together.
- *
- * The unit of grouping is building + primary rule, because a work order goes to
- * one building and describes one fault. Inside that, meters are linked when
- * they share something physical or temporal, and the groups are the connected
- * components of those links. Connected components, rather than a cluster
- * score, so that every group can be explained to a dispatcher in one sentence:
- * "these are on the same gateway", "these were installed the same week".
- */
-
 export const INSTALL_WINDOW_DAYS = 7;
 export const FIRST_FLAGGED_WINDOW_NIGHTS = 1;
-/** At or above this many meters, one cause is more likely than several faults. */
 export const SHARED_CAUSE_MIN_METERS = 3;
 
 export type LinkKind =
@@ -50,9 +38,6 @@ export function linkReasons(a: MeterCase, b: MeterCase): LinkKind[] {
 
   if (a.signature !== null && a.signature === b.signature) kinds.push("signature");
 
-  // A flag that is new tonight has tonight's date by definition, so sharing it
-  // says nothing: on a busy night it would link every fresh flag in a building
-  // into one invented fault. Only a flag that has been running links on timing.
   const bothRunning = a.nightsInARow > 1 && b.nightsInARow > 1;
   const flaggedGap = daysBetween(a.firstFlaggedNight, b.firstFlaggedNight);
   if (bothRunning && flaggedGap !== null && Math.abs(flaggedGap) <= FIRST_FLAGGED_WINDOW_NIGHTS) {
@@ -136,9 +121,6 @@ function describeLinks(members: MeterCase[], kinds: LinkKind[]): string[] {
     const first = dates[0];
     const last = dates[dates.length - 1];
     if (first !== undefined && last !== undefined) {
-      // The link fired on a pair, which does not mean the whole group went in
-      // the same week. Saying "the same batch" of meters two years apart would
-      // be the grouping flattering itself.
       const span = daysBetween(first, last) ?? 0;
       out.push(
         first === last
@@ -178,8 +160,6 @@ function describeLinks(members: MeterCase[], kinds: LinkKind[]): string[] {
     }
   }
 
-  // Said plainly, because a run of dates is the weakest link we accept and a
-  // reviewer should be able to see when it is the only one holding a group up.
   if (kinds.length === 1 && kinds[0] === "first_flagged" && members.length > 1) {
     out.push("nothing else links these meters: on its own, the timing is weak evidence");
   }
@@ -193,15 +173,7 @@ export interface GroupingResult {
 }
 
 export interface GroupingOptions {
-  /** Which team a lone meter belongs to, so leftover singletons of the same
-   *  building, rule and owner become one visit. */
   ownerForSingleton: (item: MeterCase) => string;
-  /**
-   * What the flag costs and which arm of the rule it fell down. Meters that
-   * differ here never share a group: one work order cannot say "hold the bill"
-   * and "the bill is fine" at the same time, and a reviewer approving it would
-   * be approving two different decisions at once.
-   */
   outcomeOf: (item: MeterCase) => string;
 }
 
@@ -267,7 +239,6 @@ export function buildComponents(
 
   }
 
-  // Leftover singletons: separate faults, but one trip to the building.
   const byVisit = new Map<string, MeterCase[]>();
   for (const item of singletons) {
     const key = `${item.buildingId}|${item.primaryRule}|${outcomeOf(item)}|${ownerForSingleton(item)}`;
@@ -312,11 +283,6 @@ export function buildComponents(
   return { components, calloutChecks };
 }
 
-/**
- * The dashboard already prints a line when one rule hits more than 10% of a
- * building. Where the grouping disagrees with that count, the report says so
- * and says why, rather than quietly presenting a different number.
- */
 function describeCalloutCheck(
   callout: CalloutRow,
   components: Component[],
@@ -335,8 +301,6 @@ function describeCalloutCheck(
   }
 
   const headlined = new Set(mine.flatMap((c) => c.meterIds));
-  // Meters the dashboard counted under this rule but we headline differently,
-  // because a worse rule on the same meter took over.
   const movedAway = allCases.filter(
     (item) =>
       item.buildingId === callout.buildingId &&

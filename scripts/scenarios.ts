@@ -8,16 +8,6 @@ import type { InboundMessage } from "../src/core/partA/intake.ts";
 import { createQueue } from "../src/core/partA/queue.ts";
 import { caseIdFromPhone } from "../src/core/partA/caseState.ts";
 
-/**
- * Runs whole conversations end to end, the way the reviewers will.
- *
- * It takes any file with the shape of scenarios_visible.json, so an unseen
- * scenario file works without touching the code. Follow-up answers come from
- * a separate answers file (or the keyboard with --interactive), because the
- * assistant is supposed to ask questions and a one-shot runner would never
- * exercise that.
- */
-
 interface ScenarioMessage {
   type: "text" | "voice" | "image";
   content?: string;
@@ -83,7 +73,7 @@ function loadAnswers(file: string): AnswersFile {
   const raw = JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>;
   const answers: AnswersFile = {};
   for (const [id, value] of Object.entries(raw)) {
-    if (id.startsWith("_")) continue; // comment keys
+    if (id.startsWith("_")) continue;
     if (Array.isArray(value)) {
       answers[id] = value.filter((item): item is string => typeof item === "string");
     }
@@ -112,11 +102,6 @@ function printReplies(replies: Outbound[]): void {
   }
 }
 
-/**
- * One scenario must not take the run down with it. The engine already turns
- * an AI failure into a fixed reply, so reaching here means something worse -
- * and the next scenario can still tell us something.
- */
 function reportFailure(caseId: string, error: unknown): void {
   const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
   console.log(`  AI error: ${message}`);
@@ -155,8 +140,6 @@ async function runScenario(
     logFile = `${caseId}.jsonl`;
   }
 
-  // Keep answering while the assistant still needs something, the way a real
-  // customer would, so the follow-up questions actually get exercised.
   const queue = createQueue();
   const pending = [...answers];
 
@@ -199,8 +182,6 @@ async function main(): Promise<void> {
   const options = parseArgs(process.argv.slice(2));
   const config = getConfig();
 
-  // The current Dubai time is inside the system prompt, so it is inside the
-  // recording key. Without a frozen clock a recorded run can never replay.
   if ((config.llmMode === "record" || config.llmMode === "replay") && !config.nowOverride) {
     throw new Error(
       `LLM_MODE=${config.llmMode} needs a fixed clock. Set CHS_NOW, for example:\n` +
@@ -232,7 +213,6 @@ async function main(): Promise<void> {
       try {
         await runScenario(scenario, scenarioDir, answers[scenario.id] ?? [], options.interactive, rl);
       } catch (error) {
-        // Reading a scenario's file, or writing its ticket, can fail too.
         const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
         console.log(`\n  ${scenario.id} could not be run: ${message}`);
       }

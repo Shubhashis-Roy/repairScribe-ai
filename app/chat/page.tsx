@@ -3,17 +3,6 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-/**
- * The customer's side. It knows nothing about the service desk's rules: it
- * posts a message to /api/chat/message and shows whatever came back. Anything
- * that looks like a decision here (what to reply, whether to make a ticket,
- * what a customer may be told) was made in src/core.
- *
- * The styling imitates a familiar green messaging app so a reviewer sees what
- * the customer would see on a phone. It is a simulator, not that product: no
- * logo, icon or brand name is used anywhere.
- */
-
 interface Contact {
   phone: string;
   company: string;
@@ -56,7 +45,6 @@ interface Violation {
   detail: string;
 }
 
-/** The customer's own message, on screen before the server has saved it. */
 interface Draft {
   ts: string;
   text: string;
@@ -71,17 +59,12 @@ interface PendingAttachment {
 
 const POLL_MS = 3_000;
 
-/** The palette of the app this stands in for, kept in one place. */
 const BAR = "#075E54";
 const CANVAS = "#ECE5DD";
 const OUTGOING = "#DCF8C6";
 const SEND = "#00A884";
 const TICK = "#25D366";
 
-/**
- * Roughly six lines of the composer. Past that it scrolls instead of growing:
- * a box that keeps expanding eventually eats the conversation it belongs to.
- */
 const COMPOSER_MAX_PX = 132;
 
 const STATUS_STYLE: Record<string, string> = {
@@ -90,7 +73,6 @@ const STATUS_STYLE: Record<string, string> = {
   escalated_to_human_now: "bg-red-100 text-red-900",
 };
 
-/** Phone-style clock on a bubble: 24 hour, no seconds, no date. */
 const CLOCK = new Intl.DateTimeFormat("en-GB", {
   hour: "2-digit",
   minute: "2-digit",
@@ -111,16 +93,11 @@ export default function ChatPage() {
 
   const [state, setState] = useState<ChatState | null>(null);
   const [text, setText] = useState("");
-  // A list, not one: attaching a photo and then a voice note used to replace
-  // the photo without a word, and the customer watched half their evidence
-  // disappear. They go out as consecutive messages, which is also what the
-  // real app does - a voice note is always a message of its own.
   const [pending, setPending] = useState<PendingAttachment[]>([]);
   const [sending, setSending] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [notices, setNotices] = useState<string[]>([]);
   const [blocks, setBlocks] = useState<Violation[]>([]);
-  /** Technical failures. Internal view only - never shown in the conversation. */
   const [faults, setFaults] = useState<string[]>([]);
   const [panelOpen, setPanelOpen] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
@@ -131,7 +108,6 @@ export default function ChatPage() {
   const attachMenu = useRef<HTMLDivElement>(null);
   const attachButton = useRef<HTMLButtonElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
-  // Stops a 3-second poll from landing on top of a send that is still running.
   const busy = useRef(false);
 
   useEffect(() => {
@@ -152,8 +128,6 @@ export default function ChatPage() {
 
   const activePhone = useCustom ? customPhone.trim() : phone;
 
-  // Written as a promise chain, not async/await: the state update then happens
-  // in a callback, which is what the React lint rule wants from an effect.
   const refresh = useCallback((): Promise<void> => {
     if (!activePhone || busy.current) return Promise.resolve();
     return fetch(`/api/chat/state?phone=${encodeURIComponent(activePhone)}`)
@@ -161,12 +135,9 @@ export default function ChatPage() {
       .then((data) => {
         if (!data.error) setState(data);
       })
-      .catch(() => {
-        // A failed poll is not worth interrupting the conversation for.
-      });
+      .catch(() => {});
   }, [activePhone]);
 
-  // A dispatcher's confirmation arrives from another page, so we look for it.
   useEffect(() => {
     void refresh();
     const timer = setInterval(() => void refresh(), POLL_MS);
@@ -177,9 +148,6 @@ export default function ChatPage() {
     bottom.current?.scrollIntoView({ behavior: "smooth" });
   }, [state?.messages.length, sending]);
 
-  // The composer grows with the message, the way it does on a phone. A
-  // textarea never shrinks on its own, so it is collapsed to nothing first
-  // and then measured - otherwise deleting a line leaves the gap behind.
   useEffect(() => {
     const box = composer.current;
     if (!box) return;
@@ -187,15 +155,12 @@ export default function ChatPage() {
     box.style.height = `${Math.min(box.scrollHeight, COMPOSER_MAX_PX)}px`;
   }, [text]);
 
-  // A menu that stays open after you click away feels broken, so it listens
-  // while it is open and stops listening as soon as it closes.
   useEffect(() => {
     if (!attachOpen) return;
 
     function closeOnOutsideClick(event: MouseEvent): void {
       const target = event.target as Node | null;
       if (!target) return;
-      // The button has its own handler; closing here too would reopen it.
       if (attachButton.current?.contains(target)) return;
       if (attachMenu.current?.contains(target)) return;
       setAttachOpen(false);
@@ -217,10 +182,6 @@ export default function ChatPage() {
     setNotices((old) => [...old, message]);
   }
 
-  /**
-   * Changing sender means a different conversation, so clear what is on screen
-   * instead of letting the old customer's messages linger until the next poll.
-   */
   function clearScreen(): void {
     setState(null);
     setDraft(null);
@@ -229,18 +190,9 @@ export default function ChatPage() {
     setFaults([]);
   }
 
-  /**
-   * Adds an attachment and puts the cursor back in the message box.
-   *
-   * Without the focus call the cursor is left on the hidden file input the
-   * picker was opened from, where Enter re-opens the file dialog instead of
-   * sending - so a customer who attached a photo and pressed Enter saw
-   * nothing happen at all.
-   */
   function attach(item: PendingAttachment): void {
     setPending((old) => [...old, item]);
     setAttachOpen(false);
-    // After the state update, so the box is on screen when it takes focus.
     requestAnimationFrame(() => composer.current?.focus());
   }
 
@@ -250,13 +202,10 @@ export default function ChatPage() {
       return;
     }
     if (pending.length === 0 && !text.trim()) {
-      // An empty send is a real case the assistant handles, so it is allowed.
       note("Nothing to send — type a message, or attach a file.");
       return;
     }
 
-    // One request per attachment, the first carrying the typed words as its
-    // caption. Nothing a customer attached is dropped on the way.
     const outgoing: FormData[] = [];
     if (pending.length === 0) {
       const form = new FormData();
@@ -271,15 +220,11 @@ export default function ChatPage() {
         form.set("kind", attachment.kind);
         if (attachment.sample) form.set("sample", attachment.sample);
         else if (attachment.file) form.set("file", attachment.file);
-        // Typed words travel with the first file as its caption, the way one
-        // WhatsApp message carries both.
         if (index === 0 && text.trim()) form.set("text", text);
         outgoing.push(form);
       });
     }
 
-    // Put the message on screen before the request goes out. A customer who
-    // sees nothing happen for several seconds assumes the send failed.
     setDraft({
       ts: new Date().toISOString(),
       text: [
@@ -292,8 +237,6 @@ export default function ChatPage() {
         .filter((part) => part.trim())
         .join("\n"),
     });
-    // Emptied now, not when the reply lands: the form has its own copy, and a
-    // composer still holding a sent message looks like the send did not take.
     setText("");
     setPending([]);
     if (voiceInput.current) voiceInput.current.value = "";
@@ -301,8 +244,6 @@ export default function ChatPage() {
     setSending(true);
     busy.current = true;
     try {
-      // In order, and one at a time: the second message has to see the first
-      // one already on the case, exactly as it would arriving from a phone.
       for (const form of outgoing) {
         const response = await fetch("/api/chat/message", { method: "POST", body: form });
         const data = (await response.json()) as {
@@ -310,7 +251,6 @@ export default function ChatPage() {
           detail?: string;
           guardrailBlocks?: Violation[];
         };
-        // data.error is written for a customer; data.detail is for the panel.
         if (data.detail) setFaults((old) => [...old, data.detail as string]);
         if (data.error) {
           note(data.error);
@@ -323,8 +263,6 @@ export default function ChatPage() {
       setFaults((old) => [...old, "The request to /api/chat/message did not complete."]);
     } finally {
       busy.current = false;
-      // The echo is dropped only once the saved transcript is on screen, so the
-      // bubble never blinks out of existence for a frame in between.
       await refresh();
       setDraft(null);
       setSending(false);
@@ -353,8 +291,6 @@ export default function ChatPage() {
 
   return (
     <main className="flex min-h-screen flex-col items-center gap-6 bg-neutral-200 p-8 lg:flex-row lg:items-start lg:justify-center">
-      {/* 38rem is the home page's content width (max-w-2xl less its p-8), so the
-          chat column lines up with the cards there. */}
       <div className="flex h-[min(82vh,900px)] w-full max-w-[38rem] flex-col overflow-hidden rounded-xl bg-white shadow-lg">
         <header className="flex items-center gap-3 px-3 py-2 text-white" style={{ background: BAR }}>
           <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/25 text-lg font-semibold">
@@ -366,9 +302,6 @@ export default function ChatPage() {
               {sending ? "typing…" : "WhatsApp simulator"}
             </p>
           </div>
-          {/* A filled button would disappear into the bar, so this is the
-              same translucent white as the avatar: clearly a control, still
-              quieter than the conversation. */}
           <Link
             href="/"
             className="flex shrink-0 items-center gap-1.5 rounded-full bg-white/20 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-white/30"
@@ -378,7 +311,6 @@ export default function ChatPage() {
           </Link>
         </header>
 
-        {/* Not part of the phone: the controls a reviewer needs to drive it. */}
         <section className="flex flex-wrap items-center gap-2 border-b border-neutral-200 bg-neutral-100 px-3 py-2 text-xs">
           <select
             className="min-w-0 flex-1 rounded border border-neutral-300 bg-white px-2 py-1"
@@ -510,8 +442,6 @@ export default function ChatPage() {
                     onChange={(event) => {
                       const file = event.target.files?.[0];
                       if (file) attach({ kind: "voice", label: file.name, file });
-                      // Cleared now, so picking the same file twice still
-                      // fires a change event and still attaches.
                       event.target.value = "";
                       setAttachOpen(false);
                     }}
@@ -556,8 +486,6 @@ export default function ChatPage() {
               </div>
             )}
 
-            {/* Bottom-aligned: as the message grows upwards the paperclip stays
-                on the line the customer is typing on, not floating mid-box. */}
             <div className="flex flex-1 items-end gap-1 rounded-3xl bg-white px-2 py-1 shadow-sm">
               <button
                 ref={attachButton}
@@ -579,8 +507,6 @@ export default function ChatPage() {
                 disabled={sending}
                 onChange={(event) => setText(event.target.value)}
                 onKeyDown={(event) => {
-                  // Enter sends, Shift+Enter writes a new line: the habit every
-                  // messaging app has taught the customer already.
                   if (event.key === "Enter" && !event.shiftKey) {
                     event.preventDefault();
                     void send();
@@ -622,7 +548,6 @@ function Bubble({ message }: { message: TranscriptMessage }) {
         }`}
         style={outgoing ? { background: OUTGOING } : undefined}
       >
-        {/* The little tail, drawn with borders so it needs no image. */}
         <span
           aria-hidden="true"
           className={`absolute top-0 h-0 w-0 border-t-[8px] ${
@@ -673,12 +598,6 @@ function Attachment({ attachment }: { attachment: { kind: "voice" | "image"; pat
   );
 }
 
-/**
- * Both ticks, green, from the moment the message is sent. The only recipient
- * here is the assistant and it reads every message it is given, so there is no
- * "delivered but unread" state to show. A send that fails removes the bubble
- * and says so instead.
- */
 function DoubleTick() {
   return (
     <svg viewBox="0 0 18 12" className="h-3 w-4 fill-none" stroke={TICK} aria-hidden="true">
@@ -688,7 +607,6 @@ function DoubleTick() {
   );
 }
 
-/** An incoming bubble with three dots, shown while the reply is being written. */
 function Typing() {
   return (
     <div className="flex justify-start">

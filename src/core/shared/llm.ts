@@ -69,7 +69,6 @@ const IMAGE_MIME_BY_EXTENSION: Record<string, string> = {
   ".heif": "image/heif",
 };
 
-/** WhatsApp voice notes arrive as Ogg/Opus; the rest are what customers forward. */
 export function audioMimeType(fileName: string): string {
   const mime = AUDIO_MIME_BY_EXTENSION[path.extname(fileName).toLowerCase()];
   if (!mime) throw new Error(`Unsupported audio file type: ${fileName}`);
@@ -83,11 +82,8 @@ export function imageMimeType(fileName: string): string {
 }
 
 export interface TranscriptResult {
-  /** What was said, in the original language. Empty when nothing was audible. */
   transcript: string;
-  /** ISO 639-1 code, or "und" when it could not be told. */
   language: string;
-  /** false when the audio is too unclear to act on — a graded failure case. */
   audible: boolean;
   note: string;
 }
@@ -112,7 +108,6 @@ const TRANSCRIBE_INSTRUCTION =
 
 export interface LlmClientOptions {
   config: Config;
-  /** Default prompt version for every call; a call may override it. */
   promptVersion?: string;
   provider?: LlmProvider;
   logger?: RunLogger;
@@ -133,7 +128,6 @@ export interface CallOptions {
 export interface ChatResult {
   text: string | null;
   toolCalls: ToolCall[];
-  /** Carried back into the conversation history; see ToolCall.thoughtSignature. */
   textThoughtSignature?: string;
 }
 
@@ -159,7 +153,6 @@ export function createLlmClient(options: LlmClientOptions): LlmClient {
   const sleep = options.sleep ?? defaultSleep;
   const clientPromptVersion = options.promptVersion;
 
-  // Built on first use so that replay mode never needs an API key.
   let provider: LlmProvider | null = options.provider ?? null;
   function getProvider(): LlmProvider {
     provider ??= createGeminiProvider(config.geminiApiKey);
@@ -171,7 +164,6 @@ export function createLlmClient(options: LlmClientOptions): LlmClient {
     return [{ role: "user", text: options.prompt ?? "", files: options.files }];
   }
 
-  /** One attempt: rate limit, call, classify anything that comes back. */
   async function attempt(request: ProviderRequest): Promise<ProviderResult> {
     await limiter.acquire();
     try {
@@ -193,11 +185,6 @@ export function createLlmClient(options: LlmClientOptions): LlmClient {
     }
   }
 
-  /**
-   * Retry only what retrying can fix. A per-minute 429 and a 5xx clear on their
-   * own; the daily quota does not clear until midnight Pacific, so failing fast
-   * there is kinder than burning the remaining budget.
-   */
   async function callWithRetries(
     request: ProviderRequest,
     maxRetries: number = config.maxRetries,
@@ -229,7 +216,6 @@ export function createLlmClient(options: LlmClientOptions): LlmClient {
     throw lastError;
   }
 
-  /** Record/replay sits outside the retry loop: a recording is already an answer. */
   async function run(
     request: ProviderRequest,
     maxRetries: number = config.maxRetries,
@@ -248,7 +234,6 @@ export function createLlmClient(options: LlmClientOptions): LlmClient {
         logger.log("llm_call", { ...base, outcome: "replayed", durationMs: Date.now() - started });
         return result;
       } catch (error) {
-        // A missing recording is a failed call and belongs in the run log too.
         logger.log("llm_call", {
           ...base,
           outcome: "error",
@@ -284,16 +269,6 @@ export function createLlmClient(options: LlmClientOptions): LlmClient {
     }
   }
 
-  /**
-   * Try the step's model, then the fallback once. Only unavailable/quota
-   * failures fall through: a malformed request would fail the same way twice.
-   *
-   * "Once" means one request, not another full retry loop. The fallback is
-   * there to answer when the main model will not, and it is usually the
-   * scarcer model - one triage run spent 18 requests on it against a 20-a-day
-   * free tier, all of them 503s, because each of three failed batches retried
-   * it six times. A model that is busy now was busy a second ago.
-   */
   async function runWithFallback(
     request: Omit<ProviderRequest, "model">,
   ): Promise<ProviderResult> {
@@ -351,8 +326,6 @@ export function createLlmClient(options: LlmClientOptions): LlmClient {
     } catch (error) {
       if (!(error instanceof LLMInvalidOutputError) || config.llmMode === "replay") throw error;
 
-      // One correction attempt, telling the model exactly what was wrong with
-      // its last answer. If it cannot fix it, we do not use the output at all.
       logger.log("llm_invalid_output", { step: options.step, error: error.message });
       const retried = await runWithFallback({
         ...request,
@@ -374,7 +347,6 @@ export function createLlmClient(options: LlmClientOptions): LlmClient {
 
     async generateText(options) {
       const result = await runWithFallback(baseRequest(options));
-      // A 200 with no text is a real failure mode, not an empty answer.
       if (!result.text?.trim()) throw new LLMInvalidOutputError("Model returned no text");
       return result.text;
     },
@@ -412,7 +384,6 @@ export function createLlmClient(options: LlmClientOptions): LlmClient {
 
 let shared: LlmClient | null = null;
 
-/** The app-wide client. Tests build their own with createLlmClient instead. */
 export function getLlmClient(): LlmClient {
   shared ??= createLlmClient({ config: getConfig() });
   return shared;

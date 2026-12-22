@@ -6,17 +6,12 @@ import { ownerForSingleton } from "../../src/core/partB/assess.ts";
 import type { GroupingOptions } from "../../src/core/partB/grouping.ts";
 import type { MeterCase, RuleId, Severity } from "../../src/core/partB/types.ts";
 
-/**
- * Grouping options for a test that is not about the outcome partition: every
- * meter shares one outcome, so only the link rules decide the groups.
- */
 export function groupingOptions(
   outcomeOf: (item: MeterCase) => string = () => "held|reading_held",
 ): GroupingOptions {
   return { ownerForSingleton, outcomeOf };
 }
 
-/** A meter case with sane defaults, so a test only states what it is about. */
 export function meterCase(overrides: Partial<MeterCase> = {}): MeterCase {
   return {
     meterId: "MTR-X0101",
@@ -50,11 +45,6 @@ export function meterCase(overrides: Partial<MeterCase> = {}): MeterCase {
   };
 }
 
-/**
- * Two jobs in one building, one the code is sure about (T1) and one it is not
- * (a lone R1, which is cannot_tell by the rule table). Small enough to read,
- * and enough to exercise both confidence paths in the AI checks.
- */
 export function twoJobNight(tariffPerKwh?: number): string {
   const night = "2026-11-26";
   return writeNight({
@@ -131,11 +121,6 @@ export interface NightSpec {
   tariffPerKwh?: number;
 }
 
-/**
- * Write one night's files to a fresh temp folder, in the same shape as
- * sample_data/partB. Lets a test prove the triage runs on a night it has never
- * seen, which is the whole point of nothing being hard-coded.
- */
 export function writeNight(spec: NightSpec): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "chs-partb-"));
 

@@ -7,16 +7,6 @@ import { runTriage } from "../src/core/partB/triage.ts";
 import { createNullLogger } from "../src/core/shared/logger.ts";
 import { twoJobNight } from "./helpers/partB.ts";
 
-/**
- * The fact check, on its own.
- *
- * Both of these came out of a real record run: the checker reported
- * "no-action" as an invented meter id, and the model wrote AED 1622.74 after
- * being handed 1622.749999999994 in its facts. One was the checker being
- * wrong, the other was the packet being careless; neither needed a model to
- * reproduce.
- */
-
 const PACKET = {
   building_id: "BLK-A",
   building_name: "Block A",
@@ -45,7 +35,6 @@ describe("what counts as an identifier", () => {
   });
 
   it("still catches an invented id that has no digit in it", () => {
-    // BLK- is a prefix this night uses, so BLK-Z is a claim about a building.
     const result = check(`Send the team to BLK-Z tonight.`);
     expect(result.ok).toBe(false);
     expect(result.problems.join(" ")).toContain("BLK-Z");
@@ -58,7 +47,6 @@ describe("what counts as an identifier", () => {
   });
 
   it("catches an invented code whose prefix the packet never uses", () => {
-    // No prefix to recognise, but a digit is enough: no English word has one.
     const result = check(`Check panel PNL-7 on the riser.`);
     expect(result.ok).toBe(false);
     expect(result.problems.join(" ")).toContain("PNL-7");
@@ -79,8 +67,6 @@ describe("figures", () => {
 });
 
 describe("the packet the model is given", () => {
-  // A tariff that does not divide cleanly, so every figure arrives from the
-  // arithmetic with more decimals than a bill ever has.
   const report = runTriage({
     dir: twoJobNight(0.333),
     logger: createNullLogger(),

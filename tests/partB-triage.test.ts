@@ -49,7 +49,6 @@ describe("runTriage over the shipped night", () => {
     expect(perGroup).toBeCloseTo(perMeter, 6);
     expect(perDirection).toBeCloseTo(perGroup, 6);
 
-    // The meters that broke several rules are the ones this could go wrong on.
     const multiRule = report.meters.filter((m) => m.alsoFlagged.length > 0);
     expect(multiRule.length).toBeGreaterThan(0);
     for (const meter of multiRule) {
@@ -62,8 +61,6 @@ describe("runTriage over the shipped night", () => {
     expect(plant?.owner).toBe("plant_operator");
     expect(plant?.money.direction).toBe("none");
     expect(plant?.money.aedTotal).toBe(0);
-    // Costs nothing and still has to be fixed today: that is why reach is
-    // scored separately from money.
     expect(plant?.urgency).toBe("today");
   });
 
@@ -80,7 +77,6 @@ describe("runTriage over the shipped night", () => {
     expect(swapped?.confidenceReason).toContain("read a normal temperature difference");
     expect(swapped?.confidenceReason).toContain("was not there from installation");
     expect(swapped?.confidenceReason).not.toContain("cannot be the cause");
-    // Dates a person can read, not a list of ISO strings.
     expect(swapped?.confidenceReason).toMatch(/\d{1,2} [A-Z][a-z]{2} \d{4}/);
   });
 
@@ -106,7 +102,6 @@ describe("runTriage over the shipped night", () => {
       expect(note.headline).toBe("Bill OK, no action");
       expect(note.detail).toContain("the bill is right");
     }
-    // Nobody is sent anywhere for these.
     for (const group of report.groups) {
       for (const meterId of group.meterIds) expect(noted.has(meterId)).toBe(false);
     }
@@ -149,7 +144,6 @@ describe("runTriage over the shipped night", () => {
     for (const group of registerGroups) {
       expect(group.money.aedIfBilledUnchecked).not.toBeNull();
     }
-    // And never on a rule where the figure would mean nothing.
     for (const group of report.groups.filter((g) => !["R1", "R2", "R3"].includes(g.rule))) {
       expect(group.money.aedIfBilledUnchecked).toBeNull();
     }
@@ -232,7 +226,6 @@ describe("runTriage on a night it has never seen", () => {
     const frozen = report.groups.find((g) => g.rule === "U2");
     expect(frozen?.meterCount).toBe(2);
     expect(frozen?.owner).toBe("developer");
-    // 60 kWh a night held, at the file's own tariff of 1.00, over 2 nights.
     expect(frozen?.money.aedPerNight).toBe(60);
     expect(frozen?.money.aedTotal).toBe(120);
 
@@ -253,10 +246,8 @@ describe("runTriage on a night it has never seen", () => {
         { flagId: "B", meterId: "MTR-Y02", buildingId: "BLK-Y", unit: "Y-2", floor: 1, rule: "U1", severity: "Medium", message: "100 kWh since the last reading", nightsInARow: 1, firstFlaggedNight: "2027-05-05" },
       ],
       readings: [
-        // Y01 missed three nights and caught up: 22.5 kWh a night, normal.
         { meterId: "MTR-Y01", night: "2027-05-01", coolingKwh: 1000 },
         { meterId: "MTR-Y01", night: "2027-05-05", coolingKwh: 1090 },
-        // Y02 was read last night and used five times its usual.
         { meterId: "MTR-Y02", night: "2027-05-04", coolingKwh: 500 },
         { meterId: "MTR-Y02", night: "2027-05-05", coolingKwh: 600 },
       ],

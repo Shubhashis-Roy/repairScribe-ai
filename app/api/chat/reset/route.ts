@@ -3,14 +3,6 @@ import { createConversations } from "@/src/core/partA/conversations.ts";
 import { normalisePhone } from "@/src/core/partA/repo.ts";
 import { badRequest, failed, ok } from "../../_lib/http.ts";
 
-/**
- * Moves this phone number to a brand new conversation.
- *
- * Nothing is deleted. The previous case file, its outbox entries and its
- * ticket all stay exactly where they are - the dispatcher may be working on
- * that ticket right now - and the chat page simply starts asking about the
- * new case id instead.
- */
 export async function POST(request: Request): Promise<Response> {
   let body: unknown;
   try {

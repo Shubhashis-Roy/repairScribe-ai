@@ -1,13 +1,5 @@
 import type { JsonSchema, ToolDeclaration } from "../../shared/provider.ts";
 
-/**
- * The customer-facing system prompt. The hard rules here are also enforced in
- * code by the guardrail checker: a prompt is guidance, not a guarantee, and
- * promising a visit time is the one thing this assistant must never do.
- *
- * Placeholders: {{customer_language}}, {{emergency_line}}, {{desk_status}},
- * {{now_dubai}}, {{still_missing}}
- */
 export const CONVERSATION_PROMPT = `You are the WhatsApp service assistant for CHS, a company that maintains
 HVAC, chillers, cold rooms and compressed-air equipment for businesses in
 Dubai and the northern emirates. You are the first point of contact. A human
@@ -219,15 +211,6 @@ say the team will follow it up, and finish.
 
 Current Dubai date and time: {{now_dubai}}`;
 
-/**
- * Declarations only; our code runs the tools. Two deliberate choices:
- *
- * - get_sender_profile and list_sender_machines take no parameters, so the
- *   model cannot ask about a phone number other than the real sender's.
- * - No tool mentions contract level, warranty or price in its description or
- *   its result, so the model never has those facts to leak. They reach the
- *   dispatcher through the ticket instead.
- */
 const NO_PARAMETERS: JsonSchema = { type: "object", properties: {} };
 
 export const CONVERSATION_TOOLS: ToolDeclaration[] = [
@@ -299,7 +282,6 @@ export const CONVERSATION_TOOLS: ToolDeclaration[] = [
 
 export type MachineSource = "customer_stated" | "customer_chose_from_list" | "photo" | "inferred";
 
-/** Every field is optional: the model sends partial updates as it learns things. */
 export interface CaseUpdate {
   customer_language?: string;
   stated_contact_name?: string;

@@ -1,18 +1,6 @@
 import { round2 } from "./money.ts";
 import type { GroupMoney, MeterCase, Owner, RuleId, SharedCause, Tariff, Urgency, WorkOrder } from "./types.ts";
 
-/**
- * Step 5 of the triage: the draft a person reads.
- *
- * These are templates, filled from fields the code worked out. Every meter id,
- * floor and figure in the text came from a CSV column, so the draft cannot name
- * a meter that was not flagged or a number nobody calculated. Step 2 will put a
- * model in front of this to write the same thing in better English; when the
- * model is unavailable, or says something the checks do not like, this is what
- * goes out instead.
- */
-
-/** Long lists of meter ids help nobody on a phone; the full list is in the JSON. */
 const MAX_METERS_IN_TEXT = 12;
 
 function checksFor(rule: RuleId, owner: Owner, sharedSignature: boolean): string[] {

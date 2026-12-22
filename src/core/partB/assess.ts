@@ -12,20 +12,7 @@ import type {
   Urgency,
 } from "./types.ts";
 
-/**
- * Step 4 of the triage: cause, confidence, owner and urgency.
- *
- * Each of the four comes from the rule table in rules.ts plus what the night's
- * numbers say about this particular group. None of it is a judgement call made
- * at run time by a model, which is what makes "we cannot tell" possible: the
- * code can see when two signals disagree, whereas a model asked for a cause
- * will almost always produce one.
- */
-
-/** At or above this share of a building's meters, a fault is building-wide. */
 export const BUILDING_WIDE_PCT = 10;
-/** Nights of sane supply/return before the flag that make "wired wrong at
- *  installation" an impossible explanation. */
 export const NORMAL_HISTORY_NIGHTS = 3;
 
 export interface GroupContext {
@@ -54,12 +41,6 @@ function isBuildingWide(ctx: GroupContext): boolean {
   );
 }
 
-/**
- * Which team owns the job. Follows Appendix 1's "usually fixed by" column,
- * with the three exceptions the data forces: a T3 across a building is the
- * plant, not the flats; the same R1 loss on several meters is the pipeline,
- * not the meters; and a U1 nobody can explain is a billing check, not a visit.
- */
 export function ownerFor(args: {
   rule: RuleId;
   meterCount: number;
@@ -83,22 +64,6 @@ export function ownerForSingleton(item: MeterCase): Owner {
   });
 }
 
-/**
- * Urgency, scored in code so that two groups with the same shape always get the
- * same answer. Money, reach and severity each contribute; a problem that has
- * been running for days gets one more point.
- *
- *   money      AED 100+/night 3 | AED 25+ 2 | anything 1 | none 0
- *   reach      dashboard call-out 4 | 10%+ of the building 3 | 3+ meters 2 | 2 meters 1 | 0
- *   severity   High 2 | Medium 1 | Low 0
- *   duration   5+ nights in a row +1
- *
- *   6+ today | 4-5 this week | 2-3 scheduled | 0-1 monitor
- *
- * A building-wide T3 scores nothing on money and still comes out as "today":
- * twenty flats are being under-cooled, and that is the point of scoring reach
- * separately from AED.
- */
 export function scoreUrgency(ctx: GroupContext, money: GroupMoney): {
   urgency: Urgency;
   reason: string;
@@ -145,12 +110,6 @@ interface WorkedBefore {
   nights: string[];
 }
 
-/**
- * Did every meter in this group measure correctly before it was first flagged?
- * Which history counts depends on what the rule blames: a crossed pair of
- * temperature sensors is disproved by weeks of a sane temperature difference, a
- * flow sensor fitted backwards by weeks of forward flow.
- */
 export function workedCorrectlyBefore(ctx: GroupContext): WorkedBefore | null {
   const evidence = ruleInfo(ctx.rule).installationEvidence;
   if (evidence === null || ctx.members.length === 0) return null;
@@ -281,8 +240,6 @@ export function assessGroup(ctx: GroupContext, money: GroupMoney): Assessment {
       confidence = "high";
       confidenceReason = `The reading gap explains the whole of the jump.`;
     } else {
-      // A U1 group can hold both kinds. Saying "no missed readings" about all
-      // of them when some did miss nights would be the summary lying quietly.
       const mixed =
         catchUp.length > 0
           ? `${catchUp.length} of these (${catchUp.map((m) => m.meterId).join(", ")}) caught up ` +
@@ -300,14 +257,6 @@ export function assessGroup(ctx: GroupContext, money: GroupMoney): Assessment {
     }
   }
 
-  // A rule whose usual cause is how the meter was fitted cannot explain a meter
-  // that measured correctly for weeks first. When the history says that, the
-  // honest answer is that something changed recently and this data does not say
-  // what - not the textbook cause repeated with confidence.
-  // Said as what the history shows, not as a verdict on the textbook cause.
-  // "X cannot be the cause" is a stronger claim than a fortnight of readings
-  // can carry, and it is the kind of sentence an engineer is right to argue
-  // with; "it was not there from installation" is exactly what we can see.
   const worked = workedCorrectlyBefore(ctx);
   if (worked !== null) {
     const changed = formatNightRange(worked.nights);

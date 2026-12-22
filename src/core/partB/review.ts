@@ -15,23 +15,6 @@ import type {
   Urgency,
 } from "./types.ts";
 
-/**
- * Step 3 of Part B: the human review step, in code.
- *
- * The page over this file can approve, edit or reject a draft work order.
- * Three things are deliberately true here and nowhere else:
- *
- *  - triage.json is never written to. The triage is the machine's account of
- *    the night and must stay exactly as it was produced; a reviewer's opinion
- *    goes in review.json beside it.
- *  - the history is append-only. A decision can be changed, and the change is
- *    a new entry, so "who approved this, and when did it change" always has an
- *    answer. The current status is simply the last entry for that group.
- *  - nothing is sent. There is no send path in this file, and approving marks
- *    a draft as approved and not sent. The brief asks for a human in the loop;
- *    a loop that posts the moment the human clicks is not one.
- */
-
 export type ReviewAction = "approve" | "edit" | "reject";
 export type ReviewStatus = "pending" | "approved" | "edited_approved" | "rejected";
 
@@ -42,7 +25,6 @@ export const REVIEW_STATUSES: ReviewStatus[] = [
   "rejected",
 ];
 
-/** What a reviewer sees next to a badge. "not sent" is part of the status. */
 export const STATUS_LABELS: Record<ReviewStatus, string> = {
   pending: "pending",
   approved: "approved - not sent",
@@ -50,7 +32,6 @@ export const STATUS_LABELS: Record<ReviewStatus, string> = {
   rejected: "rejected",
 };
 
-/** How a decision reads once it has been made, as a sentence starts. */
 export const DECISION_LABELS: Record<ReviewStatus, string> = {
   pending: "Pending",
   approved: "Approved",
@@ -58,11 +39,6 @@ export const DECISION_LABELS: Record<ReviewStatus, string> = {
   rejected: "Rejected",
 };
 
-/**
- * Decisions are stored in UTC, because a stored timestamp has to mean one
- * thing. They are read in an office in Dubai, where 05:10Z is the morning
- * meeting, so that is how they are shown.
- */
 export const REVIEW_TIMEZONE = "Asia/Dubai";
 
 export function formatDecisionTime(iso: string): string {
@@ -83,7 +59,6 @@ export function formatDecisionTime(iso: string): string {
   return `${day}, ${time} Dubai time`;
 }
 
-/** "Approved by Aisha, 26 Nov 2026, 09:10 Dubai time". */
 export function decisionLine(decision: ReviewDecision): string {
   return `${DECISION_LABELS[decision.status]} by ${decision.reviewer}, ${formatDecisionTime(decision.at)}`;
 }
@@ -99,13 +74,10 @@ export interface ReviewDecision {
   seq: number;
   groupId: string;
   action: ReviewAction;
-  /** The status this decision produced, so the file reads without replaying it. */
   status: ReviewStatus;
   reviewer: string;
   at: string;
-  /** Required on a rejection: a rejected draft nobody explained cannot be acted on. */
   reason: string | null;
-  /** The reviewer's wording, and the draft it replaced. Both are kept. */
   editedText: string | null;
   originalText: string | null;
 }
@@ -113,7 +85,6 @@ export interface ReviewDecision {
 export interface ReviewFile {
   version: 1;
   night: string;
-  /** Append-only, oldest first. The last entry for a group is its status. */
   history: ReviewDecision[];
 }
 
@@ -123,13 +94,9 @@ export interface DecisionInput {
   reviewer: string;
   reason?: string;
   text?: string;
-  /** Injected by tests so a recorded timestamp is not the wall clock. */
   now?: Date;
 }
 
-// --- where the files live ----------------------------------------------------
-
-/** The folder the triage writes to. Resolved the same way the CLI resolves it. */
 export function partBDataRoot(cwd: string = process.cwd()): string {
   return path.join(cwd, "data", "partB");
 }
@@ -142,7 +109,6 @@ export function reviewFilePath(root: string, night: string): string {
   return path.join(root, night, "review.json");
 }
 
-/** Nights with a triage report, newest first. ISO dates sort as text. */
 export function listNights(root: string): string[] {
   if (!fs.existsSync(root)) return [];
   return fs
@@ -181,7 +147,6 @@ export function readReview(root: string, night: string): ReviewFile {
   if (!fs.existsSync(file)) return { version: 1, night, history: [] };
 
   const parsed = JSON.parse(fs.readFileSync(file, "utf8")) as ReviewFile;
-  // A file we cannot trust would quietly lose someone's decisions.
   if (!Array.isArray(parsed.history)) {
     throw new ReviewError(`${file} does not look like a review file.`);
   }
@@ -194,14 +159,6 @@ function writeReview(root: string, night: string, file: ReviewFile): void {
   fs.writeFileSync(reviewFilePath(root, night), `${JSON.stringify(file, null, 2)}\n`, "utf8");
 }
 
-// --- the draft a reviewer edits ---------------------------------------------
-
-/**
- * The work order as plain text, which is what goes in the edit box. Built
- * here rather than in the page so that the text a reviewer edits, the text
- * stored as the original, and the text shown beside their version are the
- * same string by construction.
- */
 export function workOrderText(group: TriageGroup): string {
   const order = group.workOrder;
   return [
@@ -216,9 +173,6 @@ export function workOrderText(group: TriageGroup): string {
   ].join("\n");
 }
 
-// --- the view the page renders ----------------------------------------------
-
-/** A meter as the detail panel lists it: enough to find the flat. */
 export interface ReviewMeter {
   meterId: string;
   unit: string;
@@ -228,11 +182,6 @@ export interface ReviewMeter {
   firstFlaggedNight: string;
 }
 
-/**
- * One decision as the page shows it. The sentence is built here rather than
- * in the page so the list row, the job panel and the history all read the
- * same way, and so the Dubai clock is applied in exactly one place.
- */
 export interface ReviewEntry {
   seq: number;
   line: string;
@@ -269,23 +218,15 @@ export interface ReviewGroupView {
   confidence: Confidence;
   meterCount: number;
   textSource: "template" | "ai";
-  /** Why the wording is not the model's, in one plain line. null when it is. */
   textNote: string | null;
-  /** Why this urgency, in a sentence. The score itself is in triage.json. */
   urgencyLine: string;
-  /** How the money was worked out: one line per method, detail per meter. */
   moneyBasis: MoneyBasis;
   status: ReviewStatus;
   statusLabel: string;
-  /** The last decision for this group, or null while it is pending. */
   decision: ReviewDecision | null;
-  /** That decision as one line: who decided what, and when, in Dubai time. */
   decisionLine: string | null;
-  /** The decisions it replaced, newest first. Kept, never overwritten. */
   earlier: ReviewEntry[];
-  /** The flats behind the meter ids, so the panel does not have to join them. */
   meters: ReviewMeter[];
-  /** Everything else the detail panel shows. Facts, not wording. */
   group: TriageGroup;
   draftText: string;
 }
@@ -304,31 +245,20 @@ export interface ReviewView {
   infoNotes: InfoNote[];
   groups: ReviewGroupView[];
   counts: Record<ReviewStatus, number>;
-  /** Decisions for groups this night's triage no longer has. */
   orphanedDecisions: number;
 }
 
-/** Everything ever said about one group, oldest first. */
 export function decisionsFor(file: ReviewFile, groupId: string): ReviewDecision[] {
   return file.history
     .filter((decision) => decision.groupId === groupId)
     .sort((a, b) => a.seq - b.seq);
 }
 
-/** The last word on a group, or null if nobody has said anything yet. */
 export function currentDecision(file: ReviewFile, groupId: string): ReviewDecision | null {
   const decisions = decisionsFor(file, groupId);
   return decisions[decisions.length - 1] ?? null;
 }
 
-/**
- * Join a night's triage with its decisions.
- *
- * A re-run of the triage rewrites triage.json, so the join is by group id: a
- * group that still exists keeps its decision, and a group that does not is
- * simply not shown. Nothing is deleted from the history - the decision stays
- * in the file as a record that it was once made.
- */
 export function buildView(
   report: TriageReport,
   file: ReviewFile,
@@ -372,8 +302,6 @@ export function buildView(
       ),
       meters: group.meterIds.flatMap((meterId) => {
         const meter = meterById.get(meterId);
-        // A group whose meter is missing from the report is a broken file, but
-        // the id is still worth showing: it is what a person searches for.
         return [
           {
             meterId,
@@ -431,7 +359,6 @@ export interface ReviewFilter {
   status?: string;
 }
 
-/** The two filters on the list, kept here so the page only has to call it. */
 export function matchesFilter(group: ReviewGroupView, filter: ReviewFilter): boolean {
   const owner = filter.owner ?? "";
   const status = filter.status ?? "";
@@ -450,8 +377,6 @@ export function loadView(root: string, night?: string): ReviewView | null {
   return buildView(readTriage(root, chosen), readReview(root, chosen), nights);
 }
 
-// --- making a decision -------------------------------------------------------
-
 const STATUS_FOR: Record<ReviewAction, ReviewStatus> = {
   approve: "approved",
   edit: "edited_approved",
@@ -464,11 +389,6 @@ function requireText(value: string | undefined, message: string): string {
   return text;
 }
 
-/**
- * Append one decision and save. Refuses rather than guesses: an unknown group
- * id, a missing reviewer, a rejection with no reason and an empty edit are all
- * errors, because every one of them would leave a record nobody can act on.
- */
 export function recordDecision(
   root: string,
   night: string,
@@ -480,8 +400,6 @@ export function recordDecision(
     throw new ReviewError(`There is no job "${input.groupId}" in the triage for ${night}.`);
   }
 
-  // The name is asked for on the job, not once for the page: different people
-  // review different jobs, and a decision nobody signed cannot be followed up.
   const reviewer = requireText(
     input.reviewer,
     "Type your name in this job's box before recording a decision.",
@@ -495,8 +413,6 @@ export function recordDecision(
     reason = requireText(input.reason, "A rejection needs a reason: say what is wrong with it.");
   } else if (input.action === "edit") {
     editedText = requireText(input.text, "The edited work order cannot be empty.");
-    // Captured now, not read back later: the draft can be regenerated by the
-    // next triage run, and "what did I change" must still make sense then.
     originalText = workOrderText(group);
     if (editedText === originalText) {
       throw new ReviewError(`The text has not been changed. Use Approve to accept the draft.`);
@@ -516,8 +432,6 @@ export function recordDecision(
     originalText,
   };
 
-  // Append. Earlier entries are never touched, so a changed decision keeps the
-  // one it replaced, with both names and both timestamps.
   const saved: ReviewFile = { version: 1, night, history: [...file.history, decision] };
   writeReview(root, night, saved);
 

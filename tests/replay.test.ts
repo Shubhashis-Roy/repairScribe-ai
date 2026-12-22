@@ -105,8 +105,8 @@ describe("record then replay", () => {
 
     expect(name).toMatch(/^[0-9a-f]{32}\.json$/);
     expect(raw).toContain("sha256");
-    expect(raw).not.toContain("AQIDBA=="); // the base64 of the bytes
-    expect(raw).not.toContain("test-key"); // the API key
+    expect(raw).not.toContain("AQIDBA==");
+    expect(raw).not.toContain("test-key");
   });
 
   it("replays a tool call with its thought signature, so round two still matches", async () => {
@@ -124,9 +124,6 @@ describe("record then replay", () => {
     });
     expect(recorded.toolCalls[0]?.thoughtSignature).toBe("sig-123");
 
-    // Replay hands back the same signature, so the follow-up request a
-    // replayed run builds is byte-identical to the one that was recorded -
-    // which is what keeps the second round's key stable.
     const replayer = fakeProvider([textResult("should never be used")]);
     const again = await client("replay", replayer).chatWithTools({
       step: "chat",
@@ -163,7 +160,6 @@ describe("record then replay", () => {
 
     const keyless = createLlmClient({
       config: configIn("replay", { geminiApiKey: "" }),
-      // No provider at all: replay must never try to build one.
       logger: createNullLogger(),
       rateLimiter: { acquire: async () => undefined },
     });

@@ -12,13 +12,6 @@ function isAction(value: unknown): value is ReviewAction {
   return typeof value === "string" && (ACTIONS as string[]).includes(value);
 }
 
-/**
- * Approve, edit or reject one draft. Every rule - a rejection needs a reason,
- * an edit keeps the original, the history only grows - is in review.ts; this
- * route checks the shape of the request and hands over.
- *
- * There is no route in this application that sends a work order anywhere.
- */
 export async function POST(request: Request): Promise<Response> {
   let body: Record<string, unknown>;
   try {
@@ -42,7 +35,6 @@ export async function POST(request: Request): Promise<Response> {
     });
     return ok({ view: result.view, decision: result.decision });
   } catch (error) {
-    // A refusal is the review step working, so it reads as a plain 400.
     if (error instanceof ReviewError) return badRequest(error.message);
     return failed(error, "Could not record the decision");
   }

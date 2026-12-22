@@ -1,11 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 
-/**
- * One JSONL file per run, so a reviewer can open a single file and see the
- * whole run: every LLM call, later every tool call and the final ticket.
- */
-
 export interface LogEntry {
   ts: string;
   runId: string;
@@ -29,7 +24,6 @@ export function createRunLogger(logsDir: string, runId = newRunId()): RunLogger 
   const file = path.join(logsDir, `${runId}.jsonl`);
   let ready = false;
 
-  // Created on first write so that a run that never logs leaves no empty file.
   function ensureFile(): void {
     if (ready) return;
     fs.mkdirSync(logsDir, { recursive: true });
@@ -42,8 +36,6 @@ export function createRunLogger(logsDir: string, runId = newRunId()): RunLogger 
     log(event, fields = {}) {
       ensureFile();
       const entry: LogEntry = { ts: new Date().toISOString(), runId, event, ...fields };
-      // Appending synchronously keeps lines in order and whole, which matters
-      // more here than throughput: a run is a handful of calls.
       fs.appendFileSync(file, `${JSON.stringify(entry)}\n`, "utf8");
     },
     read() {
@@ -57,7 +49,6 @@ export function createRunLogger(logsDir: string, runId = newRunId()): RunLogger 
   };
 }
 
-/** A logger that throws nothing away but writes nothing, for tests. */
 export function createNullLogger(): RunLogger {
   const entries: LogEntry[] = [];
   return {

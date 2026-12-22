@@ -30,13 +30,10 @@ function caseFor(phone: string, live: Repo): CaseState {
 }
 
 function run(state: CaseState, live: Repo, calls: ToolCall[]) {
-  // The null logger keeps everything in memory, which is where the refusals
-  // belong: they are for the run log and the model, never for the ticket.
   const logger = createNullLogger();
   return { ...runToolCalls(state, calls, live, logger), logger };
 }
 
-/** Everything the run log recorded as refused, as one string. */
 function refusals(logger: ReturnType<typeof createNullLogger>): string {
   return logger
     .read()
@@ -45,7 +42,6 @@ function refusals(logger: ReturnType<typeof createNullLogger>): string {
     .join(" ");
 }
 
-/** Walks a result object and returns every key and string value it contains. */
 function flatten(value: unknown, into: string[] = []): string[] {
   if (typeof value === "string") into.push(value);
   else if (Array.isArray(value)) for (const item of value) flatten(item, into);
@@ -133,9 +129,6 @@ describe("find_machine", () => {
       found: false,
       reason: "no machine with that serial on this account",
     });
-    // Reviewable in the run log, and nowhere near the ticket: a dispatcher
-    // reading about serials the assistant looked up learns about us, not
-    // about their customer.
     expect(refusals(other.logger)).toContain("belongs to another customer");
     expect(other.state.notes.join(" ")).not.toContain("another customer");
   });
@@ -183,15 +176,11 @@ describe("update_case", () => {
       },
     ]);
 
-    // The serial is still recorded - it is probably the right machine - but
-    // the claim that the customer confirmed it is not accepted.
     expect(state.facts.serial).toBe("VRF-HD-4410");
     expect(state.facts.machineMatch).toBe("inferred_needs_confirmation");
     const result = results[0]?.result as { warnings?: string[]; machine_confirmed?: boolean };
     expect(result.machine_confirmed).toBe(false);
     expect(result.warnings?.join(" ")).toContain("Ask the customer which machine");
-    // Said to the model and to the run log; never written onto the case,
-    // where it would reach notes_for_dispatcher and outlive the correction.
     expect(refusals(logger)).toContain("Recorded as not confirmed");
     expect(state.notes.join(" ")).not.toContain("Recorded as not confirmed");
   });
@@ -266,9 +255,6 @@ describe("update_case", () => {
 
   it("records no machine when several of theirs fit the description", () => {
     const live = repo();
-    // C-1003 has two cold-room condensing units. "Cold room compressor" is
-    // true of both, so picking one would send a technician to the wrong
-    // chamber on a coin flip.
     const { state, results, logger } = run(caseFor("+971500000103", live), live, [
       {
         name: "update_case",
@@ -291,9 +277,6 @@ describe("update_case", () => {
 
   it("still takes an inferred serial when only one of their machines fits", () => {
     const live = repo();
-    // C-1006 has two chillers and one air handling unit. "The AHU" can only
-    // be the one, so there is nothing to ask about - it is recorded, still
-    // flagged for the dispatcher to confirm.
     const { state } = run(caseFor("+971500000106", live), live, [
       {
         name: "update_case",
@@ -328,7 +311,6 @@ describe("asking for speed is not asking for a time", () => {
       expect(state.facts.requestedTimeVerbatim).toBeNull();
       const result = results[0]?.result as { warnings?: string[] };
       expect(result.warnings?.join(" ")).toContain("asks for speed, not a time");
-      // The dispatcher still learns they want it soon, in the right field.
       expect(state.notes.join(" ")).toContain("urgent visit but gave no specific time");
     });
   }
@@ -377,7 +359,7 @@ describe("the site", () => {
     const { state } = run(caseFor("+971500000101", live), live, [
       { name: "update_case", args: { customer_verified: true, contract_id: "AMC-24x7" } },
     ]);
-    expect(state.verified).toBe(true); // from the phone number, not the argument
+    expect(state.verified).toBe(true);
     expect(JSON.stringify(state.facts)).not.toContain("AMC-24x7");
   });
 });

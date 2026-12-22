@@ -12,7 +12,6 @@ export * from "./ticket.ts";
 export * from "./transcribe.ts";
 export * from "./vision.ts";
 
-/** Everything that changes what we ask the model for. */
 const FINGERPRINT_INPUTS = {
   transcribe: { prompt: TRANSCRIBE_PROMPT, schema: TRANSCRIBE_SCHEMA },
   vision: { prompt: VISION_PROMPT, schema: VISION_SCHEMA },
@@ -21,12 +20,6 @@ const FINGERPRINT_INPUTS = {
   confirmation: { prompt: CONFIRMATION_PROMPT, schema: CONFIRMATION_SCHEMA },
 };
 
-/** Re-exported so Part A's prompt tests keep one import path. */
 export { promptFingerprint };
 
-/**
- * Identifies this exact set of prompts and schemas. It goes into the run log
- * and into the record/replay key, so editing a prompt can never be answered
- * by a recording made with the old wording.
- */
 export const PROMPT_VERSION = promptFingerprint(FINGERPRINT_INPUTS);

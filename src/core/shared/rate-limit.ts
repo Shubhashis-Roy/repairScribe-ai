@@ -1,8 +1,3 @@
-/**
- * Client-side requests-per-minute cap. The free Gemini tier rejects bursts, and
- * a rejected request still costs us a round trip and a retry, so it is cheaper
- * to wait here than to be told off by the API.
- */
 export interface RateLimiter {
   acquire: () => Promise<void>;
 }
@@ -22,8 +17,6 @@ export function createRateLimiter({
 }: RateLimiterOptions): RateLimiter {
   const windowMs = 60_000;
   const timestamps: number[] = [];
-  // Serialised so that concurrent callers queue instead of all seeing the same
-  // free slot and firing at once.
   let queue: Promise<void> = Promise.resolve();
 
   async function take(): Promise<void> {
@@ -43,7 +36,6 @@ export function createRateLimiter({
   return {
     acquire() {
       const next = queue.then(take);
-      // Keep the chain alive even if a caller's turn rejects.
       queue = next.catch(() => undefined);
       return next;
     },

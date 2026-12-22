@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createRateLimiter } from "../src/core/shared/rate-limit.ts";
 
-/** A clock we drive by hand, so the test never actually waits. */
 function fakeClock() {
   let now = 0;
   return {
@@ -37,7 +36,6 @@ describe("rate limiter", () => {
 
     await limiter.acquire();
 
-    // The oldest request was at t=0, so the third may only go at t=60_000.
     expect(clock.now()).toBe(60_000);
   });
 

@@ -6,20 +6,11 @@ import { OWNER_LABELS, ruleInfo } from "./rules.ts";
 import type { BillDirection, TriageGroup, TriageReport, Urgency } from "./types.ts";
 import { moneyBasis, textSourceNote, textSummaryLine, urgencyLine } from "./wording.ts";
 
-/** What each direction means to the business, spelled out once. */
 const DIRECTION_HEADLINES: { direction: BillDirection; label: string }[] = [
   { direction: "held", label: "Bill held - cannot be billed until it is fixed" },
   { direction: "too_low", label: "Bill too low - revenue we are not billing" },
   { direction: "too_high", label: "Bill too high - possible credit if it stands" },
 ];
-
-/**
- * Step 6: what a person reads at 07:00, and what the next step reads back.
- *
- * summary.md is for the morning meeting; triage.json is the same report with
- * every meter, figure and assumption kept, so the review step (and Step 2's
- * AI pass) can work from it without re-reading the CSVs.
- */
 
 const DIRECTION_LABELS: Record<BillDirection, string> = {
   held: "held",
@@ -58,12 +49,6 @@ export function renderGroupRow(group: TriageGroup, currency: string): string {
   ].join(" | ");
 }
 
-/**
- * One line a reader can trust: who wrote the prose, and what it was checked
- * against. The reasons behind a fallback are deliberately not here - they
- * quote providers and exception names, and a reviewer can act on none of it.
- * They stay in triage.json (`text.notes`) and in the run log.
- */
 export function textSourceLine(report: TriageReport): string {
   const { text } = report;
   const model = text.enabled && text.model !== null ? ` Model ${text.model}.` : "";
@@ -87,8 +72,6 @@ export function renderSummary(report: TriageReport): string {
   );
   lines.push("");
 
-  // The model's paragraph, only when the fact check passed. Everything under
-  // it is the code's own arithmetic either way.
   if (report.text.summaryParagraph !== null) {
     lines.push(report.text.summaryParagraph);
     lines.push("");
@@ -101,8 +84,6 @@ export function renderSummary(report: TriageReport): string {
       `${report.totals.groups} jobs.`,
   );
   lines.push("");
-  // Three different conversations, kept apart. Adding revenue we cannot bill
-  // yet to revenue we may owe back would produce a number nobody can act on.
   for (const { direction, label } of DIRECTION_HEADLINES) {
     const total = report.totals.byDirection[direction];
     lines.push(
@@ -166,8 +147,6 @@ export function renderSummary(report: TriageReport): string {
       );
     }
     lines.push(`- **Confidence:** ${group.confidence.replace("_", " ")} - ${group.confidenceReason}`);
-    // One line per method rather than one per meter: the per-meter figures are
-    // all in triage.json, and on the page they are a click away.
     const basis = moneyBasis(
       group,
       group.meterIds.flatMap((id) => {
@@ -183,10 +162,6 @@ export function renderSummary(report: TriageReport): string {
     lines.push(`- **What to check:**`);
     for (const check of order.whatToCheck) lines.push(`  - ${check}`);
     lines.push(`- **Status:** ${order.status} - awaiting human review`);
-    // Never the rejected draft, never the provider's error: a figure the model
-    // made up would read like a real one sitting under a work order, and an
-    // exception name is not something a site engineer can do anything with.
-    // Both are kept in triage.json and the run log.
     const note = textSourceNote(group, report.text);
     lines.push(
       order.textSource === "ai"

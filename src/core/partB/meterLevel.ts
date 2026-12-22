@@ -9,15 +9,6 @@ import type {
   RuleId,
 } from "./types.ts";
 
-/**
- * Step 1 of the triage: one row per meter, not one per flag.
- *
- * A meter that breaks several rules has one row per rule in reading_flag.csv.
- * Sending three work orders to the same apartment for one broken sensor is the
- * failure this merge exists to prevent, and it is also what keeps the money
- * honest: each meter is priced once, from its primary rule.
- */
-
 export const RECENTLY_INSTALLED_DAYS = 60;
 
 const DAY_MS = 86_400_000;
@@ -29,11 +20,6 @@ export function daysBetween(fromIso: string, toIso: string): number | null {
   return Math.round((to - from) / DAY_MS);
 }
 
-/**
- * The headline rule for a meter: worst severity first, then the rule that says
- * the most about what happened (R3 over R2 over R1; T2 over the E5/F2 it
- * causes; E1 over E3). Ties fall back to the flag id so the result is stable.
- */
 export function pickPrimary(flags: FlagRow[]): FlagRow {
   const sorted = [...flags].sort((a, b) => {
     const bySeverity = severityRank(b.severity) - severityRank(a.severity);
@@ -53,12 +39,6 @@ export function pickPrimary(flags: FlagRow[]): FlagRow {
   return first;
 }
 
-/**
- * A fingerprint of the anomaly itself, used later to link meters that failed in
- * exactly the same way. Only defined where the rule produces a number that can
- * coincide by more than chance: two meters on different gateways losing the
- * same 450.0 kWh is a software bug, not two site visits.
- */
 export function anomalySignature(
   rule: RuleId,
   increment: number | null,
@@ -93,10 +73,6 @@ function historyFor(rows: ReadingRow[], night: string, firstFlaggedNight: string
   const before = sorted.filter((row) => row.night < night);
   const previous = before.length > 0 ? (before[before.length - 1] ?? null) : null;
 
-  // "Normal" here means only that the meter measured the right way round: the
-  // water came back warmer than it went in, and it ran forwards through the
-  // body. It is the one check that tells a meter fitted wrong at installation
-  // apart from one that worked for weeks and then changed.
   const prior = sorted.filter((row) => row.night < firstFlaggedNight);
   const measured = prior.filter((row) => row.supplyC !== null && row.returnC !== null);
   const normal = measured.filter((row) => (row.returnC ?? 0) - (row.supplyC ?? 0) > 0);
@@ -151,8 +127,6 @@ export function buildMeterCases(data: NightData): MeterCase[] {
       primary.firstFlaggedNight,
     );
 
-    // Tonight's running total: the readings file if we have it, otherwise the
-    // value carried on the flag row itself.
     const tonightKwh = history.tonight?.coolingKwh ?? primary.coolingKwh;
     const previousKwh = history.previous?.coolingKwh ?? null;
     const gapDays =

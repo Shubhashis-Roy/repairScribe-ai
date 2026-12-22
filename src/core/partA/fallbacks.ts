@@ -1,18 +1,5 @@
 import { DEFAULT_LANGUAGE, isSupportedLanguage, type SupportedLanguage } from "./language.ts";
 
-/**
- * Fixed, human-written messages. These are what the customer sees when the
- * model cannot be used or cannot be trusted, so they must never depend on it.
- *
- * None of them states a time, a day, a price or a cover level: the same
- * guardrail that checks the model's replies also has to pass these.
- *
- * TRANSLATION STATUS: the English texts are mine. The Arabic, Hindi and Urdu
- * texts were AI-drafted and still need a native speaker's check before this
- * goes anywhere near a real customer.
- */
-
-/** Exported so a test can check every message, not a hand-copied subset. */
 export const FALLBACK_KEYS = [
   "unclear_voice",
   "unreadable_image",
@@ -38,12 +25,6 @@ export const FALLBACK_KEYS = [
 
 export type FallbackKey = (typeof FALLBACK_KEYS)[number];
 
-/**
- * {{line}} is the emergency number. {{options}} is one or more machines named
- * the way the register names them - type and location, never a serial - so
- * the English words inside an Arabic or Urdu sentence are the same words that
- * are on the equipment and in front of the dispatcher.
- */
 type Messages = Record<FallbackKey, string>;
 
 const EN: Messages = {
@@ -71,9 +52,6 @@ const EN: Messages = {
     "Which machine is it? Please send the serial number or a photo of its nameplate.",
   emergency_line_note:
     "If this gets worse before the desk opens, you can reach our emergency line {{line}}.",
-  // Says that the time was passed on and that it is not agreed, and never
-  // repeats the time itself: repeating it is how a customer ends up reading
-  // their own request back as if we had accepted it.
   requested_time_passed_on:
     "I have passed your requested time on to our dispatcher. It is not confirmed yet; they will contact you to agree a visit.",
   ask_which_machine: "Which one is it: {{options}}?",
@@ -83,8 +61,6 @@ const EN: Messages = {
   ask_symptom: "What is the unit doing wrong, and since when?",
   ask_identity: "Could you tell me your name, your company, and which site this is?",
   ask_details: "Could you tell me a little more, so I can pass this to our service team?",
-  // For a sender we cannot look up. It promises the call-back our own policy
-  // requires before any visit is booked, and no timeframe for it.
   logged_unverified:
     "Thank you. Your request has been logged for our service team. A colleague will call you back on this number to confirm the details.",
 };
@@ -205,11 +181,6 @@ const UR: Messages = {
 
 const BY_LANGUAGE: Record<SupportedLanguage, Messages> = { en: EN, ar: AR, hi: HI, ur: UR };
 
-/**
- * A language we have no hand-written text for falls back to English rather
- * than to a machine translation we cannot read: a customer who gets English
- * is inconvenienced, one who gets a mistranslated safety instruction is not.
- */
 export function fallbackMessage(
   key: FallbackKey,
   language: string,

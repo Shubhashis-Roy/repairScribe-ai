@@ -2,7 +2,6 @@ import "dotenv/config";
 import { getConfig } from "../src/core/shared/config.ts";
 import { getLlmClient } from "../src/core/shared/llm.ts";
 
-// Smoke test for the API key and model: one tiny call, nothing else.
 async function main(): Promise<void> {
   const { models, geminiFallbackModel, llmMode } = getConfig();
   console.log(

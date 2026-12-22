@@ -13,26 +13,8 @@ import {
 import { checkText } from "./textCheck.ts";
 import type { TextStats, TriageGroup, TriageReport } from "./types.ts";
 
-/**
- * Step 2, part 3 and 5: the AI pass, and what happens when it goes wrong.
- *
- * The model writes prose for jobs the code has already decided. Groups go up
- * in batches so one night costs a handful of calls rather than one per job,
- * and the rate limiter inside the client keeps those calls under the free
- * tier's limit.
- *
- * Every answer is checked against the facts it was written from. A failed
- * check gets one correction attempt with the problems listed; after that the
- * group keeps the Step 1 template and the run carries on. The same is true of
- * a model that is down, out of quota, or has no recording in replay mode: the
- * triage is a deterministic report with or without it, so nothing here is ever
- * allowed to stop the morning summary being produced.
- */
-
-/** Enough context per call to be worth the round trip, small enough to stay reliable. */
 export const BATCH_SIZE = 15;
 
-/** A batch either got as far as an answer, or the call itself fell over. */
 type BatchOutcome = { ok: true } | { ok: false; error: unknown };
 
 interface AiWorkOrder {
@@ -54,7 +36,6 @@ interface AiBatch {
 export interface AiTextOptions {
   client: LlmClient;
   batchSize?: number;
-  /** Named in the report so a reader knows which model wrote the prose. */
   model?: string;
 }
 
@@ -64,17 +45,10 @@ function chunk<T>(items: T[], size: number): T[][] {
   return out;
 }
 
-/**
- * The strings that will actually be shown, and so the strings the fact check
- * has to pass judgement on. The title is not among them: it is kept for the
- * record and never displayed, and failing a whole entry over a sentence nobody
- * will read would cost good text for nothing.
- */
 function textsOf(entry: AiGroupText): string[] {
   return [entry.cause_text, entry.work_order.why_it_matters, ...entry.work_order.what_to_check];
 }
 
-/** The same outage repeated over every batch is one fact, not ten. */
 function addNote(stats: TextStats, note: string): void {
   if (!stats.notes.includes(note)) stats.notes.push(note);
 }
@@ -87,8 +61,6 @@ function describe(error: unknown): string {
 function applyText(group: TriageGroup, entry: AiGroupText): void {
   group.causeText = entry.cause_text.trim();
   group.textSource = "ai";
-  // The title stays the one code built, so every row in the list reads the
-  // same way whoever wrote the words underneath it. See ai_title_unused.
   group.ai_title_unused = entry.work_order.title.trim();
   group.workOrder.whatToCheck = entry.work_order.what_to_check.map((line) => line.trim()).filter((line) => line !== "");
   group.workOrder.whyItMatters = entry.work_order.why_it_matters.trim();
@@ -123,10 +95,6 @@ function correctionTurn(problems: { group: TriageGroup; problems: string[] }[]):
   ].join("\n");
 }
 
-/**
- * Writes AI prose into `report` in place and returns what happened. Never
- * throws: every failure path ends with the Step 1 template still in place.
- */
 export async function addAiText(report: TriageReport, options: AiTextOptions): Promise<TextStats> {
   const { client } = options;
   const logger = client.logger;
@@ -145,7 +113,6 @@ export async function addAiText(report: TriageReport, options: AiTextOptions): P
     notes: [],
   };
 
-  /** One batch: the call, the fact checks, and at most one correction. */
   async function writeBatch(batch: TriageGroup[]): Promise<BatchOutcome> {
     const packets = batch.map((group) => groupFacts(group, report));
     const turns: ChatTurn[] = [{ role: "user", text: triagePrompt(packets) }];
@@ -161,8 +128,6 @@ export async function addAiText(report: TriageReport, options: AiTextOptions): P
         schema: TRIAGE_BATCH_SCHEMA,
       });
     } catch (error) {
-      // The caller decides what to do about it: a batch that fell over because
-      // the service was busy is worth splitting, one with a bad request is not.
       return { ok: false, error };
     }
 
@@ -188,8 +153,6 @@ export async function addAiText(report: TriageReport, options: AiTextOptions): P
 
     if (rejected.length === 0) return { ok: true };
 
-    // One correction attempt, with the exact problems. If the model cannot fix
-    // its own text when told what is wrong with it, we stop asking.
     let retry: AiBatch;
     try {
       stats.calls += 1;
@@ -228,9 +191,6 @@ export async function addAiText(report: TriageReport, options: AiTextOptions): P
         logger.log("ai_text_accepted", { group: group.id, afterCorrection: true });
       } else {
         group.textNotes.push(`Template text: ${problems.join(" ")}`);
-        // The problems themselves stay on the group and in the run log. They
-        // quote what the model made up, and an invented figure repeated in the
-        // summary header would read exactly like a real one.
         addNote(stats, `${group.id} kept the template: its text did not match that job's facts.`);
         logger.log("ai_text_fallback", { group: group.id, problems });
       }
@@ -239,7 +199,6 @@ export async function addAiText(report: TriageReport, options: AiTextOptions): P
     return { ok: true };
   }
 
-  /** The end of the line for a batch: Step 1's templates, and a note saying why. */
   function keepTemplates(batch: TriageGroup[], error: unknown): void {
     addNote(stats, `The model call failed (${describe(error)}); those jobs kept the template.`);
     logger.log("ai_text_failed", { groups: batch.map((group) => group.id), error: describe(error) });
@@ -248,13 +207,6 @@ export async function addAiText(report: TriageReport, options: AiTextOptions): P
     }
   }
 
-  /**
-   * Batches the service was too busy to answer. They are not retried here:
-   * a model that is busy now was busy a second ago, and splitting the batch
-   * or trying again immediately only spends requests inside the same outage.
-   * The rest of the run takes minutes, so the cheapest gap to wait out an
-   * outage is the one that passes anyway. See the end of this function.
-   */
   const unavailable: TriageGroup[][] = [];
 
   for (const batch of chunk(report.groups, batchSize)) {
@@ -265,12 +217,9 @@ export async function addAiText(report: TriageReport, options: AiTextOptions): P
       unavailable.push(batch);
       continue;
     }
-    // Anything that is not transient - a bad request, an exhausted daily
-    // quota - will fail the same way later, so it goes straight to templates.
     keepTemplates(batch, outcome.error);
   }
 
-  // The paragraph is one more call over the night's totals, checked the same way.
   const facts = nightFacts(report);
   try {
     stats.calls += 1;
@@ -295,9 +244,6 @@ export async function addAiText(report: TriageReport, options: AiTextOptions): P
     logger.log("ai_summary_failed", { error: describe(error) });
   }
 
-  // By now every other batch, the corrections and the summary have been and
-  // gone - minutes, in a real run. A batch that hit a 503 spike at the start
-  // gets its one retry here, where the time it needed has already passed.
   if (unavailable.length > 0) {
     logger.log("ai_text_retry", {
       batches: unavailable.length,

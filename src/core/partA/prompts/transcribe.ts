@@ -1,10 +1,5 @@
 import type { JsonSchema } from "../../shared/provider.ts";
 
-/**
- * Voice-note transcription. Kept separate from translation-plus-understanding
- * so that an unclear recording fails here, loudly, instead of becoming a
- * confident guess further down the pipeline.
- */
 export const TRANSCRIBE_PROMPT = `You transcribe WhatsApp voice notes sent to the service desk of an HVAC,
 chiller and compressed-air maintenance company in Dubai. Customers may speak
 English, Arabic, Hindi, Urdu or other languages, sometimes mixed.

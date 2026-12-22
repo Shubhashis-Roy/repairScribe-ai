@@ -86,8 +86,6 @@ describe("missing_info and status are computed in code", () => {
     const missing = computeMissingInfo(sparse);
     expect(missing).toContain("contact name not provided");
     expect(missing).toContain("site not confirmed");
-    // An unverified sender is asked to describe the machine, not to produce
-    // a serial we could never check against the register anyway.
     expect(missing).toContain("machine not described (type and location)");
     expect(missing).toContain("symptom description missing");
     expect(computeStatus(sparse, missing)).toBe("needs_info");
@@ -147,8 +145,6 @@ describe("code overrides the model", () => {
 
   it("falls back to a code-only ticket when the model's draft fails the schema", async () => {
     const llm = fakeLlmClient({
-      // The urgency now comes from the case, so a bad level there changes
-      // nothing; this is a field only the model fills.
       structured: () => ticketDraft({ issue_summary_en: 42 }),
     });
     const built = await buildTicket(completeCase(), llm, deps());
@@ -189,7 +185,6 @@ describe("the ticket is English, whatever language the customer wrote in", () =>
 
   it("drops what is still not English, and says so", async () => {
     const llm = fakeLlmClient({
-      // Twice in a row, as it did on the live run.
       structured: () =>
         ticketDraft({
           symptoms: [URDU_SYMPTOM, "production stopped"],
@@ -203,7 +198,6 @@ describe("the ticket is English, whatever language the customer wrote in", () =>
     expect(built.ticket.notes_for_dispatcher).toContain(
       "Some symptoms are only in the original language",
     );
-    // Nothing is translated here: an unusable summary is replaced, not guessed.
     expect(built.ticket.issue_summary_en).toBe(
       "Automatic summary was not returned in English; see original messages.",
     );
@@ -223,14 +217,12 @@ describe("the ticket is English, whatever language the customer wrote in", () =>
     });
     const built = await buildTicket(asked, llm, deps());
 
-    // One call: quoting the requested time is not a language failure.
     expect(llm.structuredCalls).toBe(1);
     expect(built.ticket.customer_requested_time).toBe("آج دوپہر تین بجے تک");
     expect(built.ticket.notes_for_dispatcher).toContain("آج دوپہر تین بجے تک");
   });
 
   it("drops a symptom the conversation recorded in the wrong language", async () => {
-    // The ticket model is never involved: this one came off update_case.
     const urduCase = applyFacts(completeCase(), { symptoms: [URDU_SYMPTOM] });
     const llm = fakeLlmClient({ structured: () => ticketDraft({ symptoms: [] }) });
     const built = await buildTicket(urduCase, llm, deps());
@@ -257,9 +249,6 @@ describe("what the ticket model is told is still open", () => {
 
     const summary = prompts[0] ?? "";
     expect(summary).toContain("machine serial not confirmed");
-    // The site is settled on this case, and the model is told so plainly:
-    // left to guess, it wrote "the machine and site need to be verified" on
-    // a ticket whose site_id was filled in.
     expect(summary).toContain('"site_known": true');
     expect(summary).not.toContain("site not confirmed");
   });
@@ -304,8 +293,6 @@ describe("duplicates", () => {
   });
 
   it("does not flag one when the machine was only inferred", () => {
-    // A duplicate warning on a guessed machine is worse than none: the
-    // dispatcher closes a second, real fault as "already raised".
     const sender = repo.findSenderByPhone("+971500000103");
     const guessed = applyFacts(
       createCase({
@@ -325,7 +312,6 @@ describe("duplicates", () => {
   });
 
   it("puts the match in the ticket's own duplicate_of field", async () => {
-    // The dispatcher's Duplicate column reads this field, not the notes.
     const sender = repo.findSenderByPhone("+971500000103");
     const state = applyFacts(
       createCase({

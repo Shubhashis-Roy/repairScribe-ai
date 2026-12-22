@@ -17,19 +17,6 @@ import type {
 } from "./types.ts";
 import { draftWorkOrder } from "./workOrders.ts";
 
-/**
- * The whole of Part B's triage, in order: read the night, merge the flags per
- * meter, group them, price them, name a cause and an owner, draft the work
- * orders, rank. Every step is deterministic, so two runs over the same files
- * produce the same report, and a figure in the summary can always be traced to
- * a row in a CSV.
- */
-
-/**
- * What the summary says about a flag that needs nothing done. Keyed by the
- * sub-cause the pricing worked out, so a new no-action case is one entry here
- * rather than a special case in the report.
- */
 const NO_ACTION_DETAIL: Record<string, string> = {
   catch_up:
     `Nights were missed and the meter caught up in one reading. Spread over the nights it ` +
@@ -95,8 +82,6 @@ export function runTriage(options: TriageOptions): TriageReport {
     multiRuleMeters: cases.filter((item) => item.alsoFlagged.length > 0).length,
   });
 
-  // Price first: what a flag costs, and which arm of its rule it fell down, is
-  // part of what decides whether two meters belong in the same job at all.
   const money: MeterMoney[] = cases.map((item) => priceMeter(item, data.tariff));
   const moneyByMeter = new Map(money.map((part) => [part.meterId, part]));
   const outcomeOf = (item: MeterCase): string => {
@@ -131,8 +116,6 @@ export function runTriage(options: TriageOptions): TriageReport {
 
     const base = `${component.buildingId}-${component.rule}`;
 
-    // Nothing to fix and nobody to send: it goes in the summary as a line, not
-    // as a work order a person has to read and approve.
     if (parts.length > 0 && parts.every((part) => !part.requiresAction)) {
       const seq = (idCounters.get(base) ?? 0) + 1;
       idCounters.set(base, seq);
@@ -211,9 +194,6 @@ export function runTriage(options: TriageOptions): TriageReport {
     });
   }
 
-  // Money first, because that is what the morning meeting is deciding about.
-  // Groups that cost nothing still carry an urgency, so they are sorted by it
-  // rather than dropped to the bottom in an arbitrary order.
   const withMoney = groups.filter((g) => g.money.aedTotal > 0);
   const withoutMoney = groups.filter((g) => g.money.aedTotal <= 0);
 
@@ -278,8 +258,6 @@ export function runTriage(options: TriageOptions): TriageReport {
           : null,
     },
     inputNotes: data.notes,
-    // Step 1 produces every figure and every template. addAiText() may replace
-    // the prose afterwards; it can never replace a number.
     text: {
       enabled: false,
       promptVersion: null,

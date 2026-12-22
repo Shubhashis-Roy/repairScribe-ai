@@ -29,7 +29,6 @@ const ALL_PROMPTS = {
   confirmation: CONFIRMATION_PROMPT,
 };
 
-/** Valid sample values, deliberately not taken from sample_data. */
 const SAMPLE_VALUES: Record<string, Record<string, string>> = {
   conversation: {
     customer_language: "ar",
@@ -188,7 +187,6 @@ describe("no sample data is baked into the prompts", () => {
   const partA = path.join(process.cwd(), "sample_data", "partA");
   const read = (file: string) => JSON.parse(fs.readFileSync(path.join(partA, file), "utf8"));
 
-  // Pulled from the files so the guard keeps working if the data changes.
   function forbiddenTokens(): string[] {
     const customers = read("customers.json");
     const machines = read("machines.json");
@@ -234,8 +232,6 @@ describe("prompt texts are intact", () => {
     expect(TRANSCRIBE_PROMPT).toContain(
       "write exactly what is said, word for word, in the\n   original language and in that language's own standard script",
     );
-    // A romanised transcript is unreadable to the technician who speaks the
-    // language, so the prompt names the script for each of the three.
     expect(TRANSCRIBE_PROMPT).toContain("Hindi -> Devanagari");
     expect(TRANSCRIBE_PROMPT).toContain("Urdu -> Urdu script");
     expect(TRANSCRIBE_PROMPT).toContain("Arabic -> Arabic script");

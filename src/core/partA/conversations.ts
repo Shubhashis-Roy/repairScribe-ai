@@ -3,28 +3,12 @@ import path from "node:path";
 import { getConfig, type Config } from "../shared/config.ts";
 import { caseIdFromPhone } from "./caseState.ts";
 
-/**
- * Which conversation a phone number is currently in.
- *
- * "New conversation" has to start a genuinely new case rather than wipe the
- * old one, for two reasons. The dispatcher may already be working on the
- * first ticket, and deleting it under them - or silently overwriting it when
- * the next ticket is queued under the same case id - loses a real service
- * request. And the chat page asks for a conversation by phone number, so
- * without a pointer it would keep finding the old one.
- *
- * The first conversation keeps the plain id from the phone number, so nothing
- * that existed before this file needs migrating.
- */
-
 interface Pointers {
   [phone: string]: number;
 }
 
 export interface Conversations {
-  /** The case id this phone number is talking in right now. */
   current: (phone: string) => string;
-  /** Moves the phone number to a fresh case id and returns it. */
   start: (phone: string) => string;
   file: string;
 }
@@ -38,9 +22,6 @@ export function createConversations(config: Config = getConfig()): Conversations
       const parsed: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
       return typeof parsed === "object" && parsed !== null ? (parsed as Pointers) : {};
     } catch {
-      // A damaged pointer file sends everyone back to their first
-      // conversation, which is wrong but harmless; losing the file should
-      // not take the chat page down.
       return {};
     }
   }

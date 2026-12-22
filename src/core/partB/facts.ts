@@ -2,23 +2,6 @@ import { round2 } from "./money.ts";
 import { ruleInfo } from "./rules.ts";
 import type { TriageGroup, TriageReport } from "./types.ts";
 
-/**
- * Step 2, part 1: the fact packet.
- *
- * Everything the model is allowed to know about a group, and nothing else. It
- * is built from the finished report, so every field in it was produced by the
- * code in Step 1: a rule from the table, a figure from the CSVs, a cause the
- * rule table chose. The packet is also what the checker in textCheck.ts
- * measures the model's prose against - an identifier or a number that is not
- * in here did not come from the data, whatever it looks like.
- *
- * Every figure is rounded the way the report rounds it. A packet carrying
- * 1622.749999999994 invites the model to copy the first two decimals and write
- * 1622.74, which then disagrees with the 1622.75 in the table underneath it.
- * The model should see exactly the figure a person will read.
- */
-
-/** null stays null: "no figure" is not the same answer as "zero". */
 function money(value: number | null): number | null {
   return value === null ? null : round2(value);
 }
@@ -86,7 +69,6 @@ export interface NightFacts {
   buildings: string[];
 }
 
-/** The most urgent handful, so the paragraph can name what the morning is about. */
 const TOP_JOBS_IN_PACKET = 5;
 
 export function groupFacts(group: TriageGroup, report: TriageReport): GroupFacts {
@@ -104,7 +86,6 @@ export function groupFacts(group: TriageGroup, report: TriageReport): GroupFacts
       nights_in_a_row: item.nightsInARow,
       first_flagged_night: item.firstFlaggedNight,
       gap_nights: item.gapNights,
-      // kWh, not money, but the same float noise and the same truncation risk.
       increment_kwh: money(item.incrementKwh),
       increment_per_night: money(item.incrementPerNight),
       days_since_install: item.daysSinceInstall,

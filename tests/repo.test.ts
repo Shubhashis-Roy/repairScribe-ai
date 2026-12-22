@@ -54,8 +54,6 @@ describe("findSenderByPhone", () => {
     const customer = live.customers()[0];
     expect(customer).toBeDefined();
 
-    // Flip the flag on the loaded copy: the rule is about `authorised`,
-    // not about whether we have seen the number before.
     const contact = customer!.contacts[0]!;
     contact.authorised = false;
 

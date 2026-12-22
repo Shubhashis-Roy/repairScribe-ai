@@ -15,15 +15,6 @@ import type { LlmProvider, ProviderRequest, ProviderResult } from "../src/core/s
 import { testConfig } from "./helpers/fakes.ts";
 import { twoJobNight } from "./helpers/partB.ts";
 
-/**
- * Step 2: the AI writing pass, with the model mocked.
- *
- * No test here makes a real call. What is being proved is not that the model
- * writes well - we cannot test that - but that nothing it writes reaches the
- * summary unless every identifier and every figure in it came from the facts,
- * and that the run finishes with usable output whatever the model does.
- */
-
 const NIGHT = "2026-11-26";
 
 function report(): TriageReport {
@@ -67,7 +58,6 @@ function client(provider: Scripted, config = testConfig()): LlmClient {
   });
 }
 
-/** Prose that stays inside the facts: no figures, only this job's own ids. */
 function goodEntry(groupId: string, confident: boolean) {
   return {
     group_id: groupId,
@@ -111,7 +101,6 @@ describe("the AI writing pass", () => {
       expect(group.causeText).not.toBeNull();
       expect(group.workOrder.title).toContain("Block A");
     }
-    // The model never touches a figure, whatever it writes.
     expect(built.totals.byDirection.held.aedTotal).toBeGreaterThan(0);
   });
 
@@ -133,9 +122,7 @@ describe("the AI writing pass", () => {
     expect(target.textSource).toBe("template");
     expect(target.workOrder.title).toBe(templateTitle);
     expect(target.textNotes.join(" ")).toContain("MTR-Z9999");
-    // Only the bad job falls back; the rest of the night still gets AI text.
     expect(stats.groupsAi).toBe(built.groups.length - 1);
-    // One batch call, one correction attempt, one summary call.
     expect(stats.corrections).toBe(1);
   });
 
@@ -243,7 +230,6 @@ describe("the AI writing pass", () => {
     const stats = await addAiText(built, { client: client(provider), batchSize: 15 });
 
     expect(built.groups.length).toBeGreaterThan(1);
-    // One call for every job in one batch, plus one for the night's paragraph.
     expect(stats.calls).toBe(2);
     expect(provider.calls).toHaveLength(2);
   });
@@ -265,7 +251,6 @@ describe("the AI writing pass", () => {
 });
 
 describe("the title in the list", () => {
-  /** `Block A: T1 - temperature sensor out of range (1 meter)` and nothing else. */
   const CODE_TITLE = /^[^:]+: [A-Z]\d - .+ \(.+\)$/;
 
   it("is the code's for an AI group and a template group alike", async () => {
@@ -273,8 +258,6 @@ describe("the title in the list", () => {
     const [withAi, withTemplate] = built.groups as [TriageGroup, TriageGroup];
     const before = built.groups.map((group) => group.workOrder.title);
 
-    // The model answers for one group and skips the other, so one of each
-    // ends up in the same report. Its title is in its own style.
     const provider = scripted((request) => {
       if (isSummaryCall(request)) return json({ summary_paragraph: `Two jobs in Block A.` });
       const entry = goodEntry(withAi.id, withAi.confidence !== "cannot_tell");
@@ -286,14 +269,11 @@ describe("the title in the list", () => {
 
     expect(withAi.textSource).toBe("ai");
     expect(withTemplate.textSource).toBe("template");
-    // Same format, and the same text as before the model was asked anything.
     for (const group of built.groups) expect(group.workOrder.title).toMatch(CODE_TITLE);
     expect(built.groups.map((group) => group.workOrder.title)).toEqual(before);
 
-    // The model's version is kept, and only in the report.
     expect(withAi.ai_title_unused).toBe("Something is up with a meter in Block A overnight");
     expect(withTemplate.ai_title_unused).toBeNull();
-    // The prose around it is the model's, which is the point of the AI pass.
     expect(withAi.causeText).not.toBeNull();
   });
 
@@ -320,7 +300,6 @@ describe("the title in the list", () => {
 });
 
 describe("a batch the service was too busy to answer", () => {
-  /** 503 "high demand" - the retryable one, and the one the record runs hit. */
   function busy(): Error {
     return Object.assign(new Error("This model is currently experiencing high demand."), {
       status: 503,
@@ -331,7 +310,6 @@ describe("a batch the service was too busy to answer", () => {
     const built = report();
     let batchCalls = 0;
 
-    // Busy for the first batch call, free by the time the run comes back to it.
     const provider = scripted((request) => {
       if (isSummaryCall(request)) return json({ summary_paragraph: `Two jobs in Block A.` });
       batchCalls += 1;
@@ -339,15 +317,12 @@ describe("a batch the service was too busy to answer", () => {
     });
 
     const stats = await addAiText(built, {
-      // No retries inside the client, so the call counts here are ours.
       client: client(provider, testConfig({ maxRetries: 0 })),
       batchSize: 15,
     });
 
     expect(stats.groupsAi).toBe(built.groups.length);
     expect(stats.groupsTemplate).toBe(0);
-    // The batch, the night's paragraph, then the retry - in that order. The
-    // gap is the point: retrying inside the outage is what wasted requests.
     expect(stats.calls).toBe(3);
     expect(provider.calls.map(isSummaryCall)).toEqual([false, true, false]);
   });
@@ -388,8 +363,6 @@ describe("a batch the service was too busy to answer", () => {
     });
 
     expect(stats.groupsAi).toBe(0);
-    // One batch call and the summary. A daily quota does not clear by asking
-    // again two minutes later, and the request would come out of tomorrow's.
     expect(stats.calls).toBe(2);
   });
 
@@ -398,7 +371,6 @@ describe("a batch the service was too busy to answer", () => {
     let batchCalls = 0;
     const [first] = built.groups as [TriageGroup];
 
-    // One group per batch: the first is refused, the second answers.
     const provider = scripted((request) => {
       if (isSummaryCall(request)) return json({ summary_paragraph: `Two jobs in Block A.` });
       batchCalls += 1;
@@ -415,7 +387,6 @@ describe("a batch the service was too busy to answer", () => {
       batchSize: 1,
     });
 
-    // Two batches, the summary, and one retry: the healthy batch is not redone.
     expect(stats.calls).toBe(4);
     expect(stats.groupsAi).toBe(2);
   });
@@ -441,8 +412,6 @@ describe("the summary a person reads", () => {
     expect(markdown).toContain(paragraph);
     expect(markdown).toContain("written by the model, checked against this job's facts");
     expect(markdown).toContain("AI wording unavailable");
-    // A figure the model invented never appears in what a person reads, not
-    // even inside the note explaining why its draft was thrown away.
     expect(markdown).not.toContain("9,999.99");
   });
 });

@@ -9,21 +9,6 @@ import type {
   ReviewView,
 } from "@/src/core/partB/review.ts";
 
-/**
- * Part B's human step: approve, edit or reject the draft work orders that came
- * out of the overnight triage.
- *
- * Thin on purpose. Every rule - what a status means, that a rejection needs a
- * reason, that an edit keeps the original, that the history only grows - lives
- * in src/core/partB/review.ts and is reached through two API routes. The types
- * below are imported as types only, so nothing from node ends up in the bundle.
- *
- * There is no send button anywhere on this page, and no route behind it that
- * could send anything. Approving records a decision; a person still carries it
- * out. That is the whole point of the step.
- */
-
-/** The same teal as the chat and dispatcher pages, so they read as one tool. */
 const BRAND = "#075E54";
 
 const STATUS_BADGE: Record<ReviewStatus, string> = {
@@ -71,7 +56,6 @@ function money(value: number, currency: string): string {
   return `${currency} ${value.toFixed(2)}`;
 }
 
-/** Where a sentence came from. The figures are always code's; the prose is not. */
 function Provenance({ source }: { source: "fact" | "template" | "ai" }) {
   const label =
     source === "fact"
@@ -103,9 +87,6 @@ export default function ReviewPage() {
   const [reason, setReason] = useState("");
   const [working, setWorking] = useState(false);
 
-  // Deliberately not remembered, not even for the next job in the same list:
-  // a morning's jobs are split between people, and a name left in the box is
-  // a decision signed by whoever happened to review the one before it.
   const named = reviewer.trim() !== "";
 
   const load = useCallback(
@@ -162,7 +143,6 @@ export default function ReviewPage() {
     setNotice(null);
   }
 
-  // A panel over the page closes the way every other one does.
   useEffect(() => {
     if (!selectedId) return;
     function closeOnEscape(event: KeyboardEvent): void {
@@ -309,7 +289,6 @@ export default function ReviewPage() {
               )}
             </div>
 
-            {/* Three different conversations, never added together. */}
             <dl className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <Total
                 label="Bill held"
@@ -486,9 +465,6 @@ export default function ReviewPage() {
                       <span className={`rounded px-2 py-0.5 text-xs ${STATUS_BADGE[group.status]}`}>
                         {group.statusLabel}
                       </span>
-                      {/* Who said so, on the row itself: a morning's jobs are
-                          split between people, and "approved" on its own does
-                          not say who to go back to. */}
                       {group.decisionLine && (
                         <span className="mt-1 block text-xs text-neutral-600">
                           {group.decisionLine}
@@ -646,8 +622,6 @@ export default function ReviewPage() {
 
                 <section className="rounded-lg border border-neutral-300 bg-white p-4">
                   <h3 className="font-medium">How the money was worked out</h3>
-                  {/* One line per method. Nine meters held the same way is one
-                      finding; the per-meter figures are a click away. */}
                   <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-neutral-700">
                     {selected.moneyBasis.summary.map((line) => (
                       <li key={line}>{line}</li>
@@ -697,9 +671,6 @@ export default function ReviewPage() {
                       <p className="mt-1 text-sm text-neutral-700">{selected.group.cause}</p>
                     </details>
                   )}
-                  {/* One plain line. What actually went wrong - a provider
-                      error, a failed fact check - is in triage.json and the
-                      run log, which is where it is useful. */}
                   {selected.textNote && (
                     <p className="mt-2 text-xs text-neutral-500">{selected.textNote}</p>
                   )}
@@ -799,9 +770,6 @@ export default function ReviewPage() {
                     Recorded against your name and the time. Nothing is sent either way.
                   </p>
 
-                  {/* The name belongs to the decision, not to the session: it
-                      sits on the job, next to the buttons, and starts empty
-                      every time one is opened. */}
                   <label className="mt-3 block text-sm font-medium" htmlFor="reviewer">
                     Your name
                   </label>
