@@ -1,10 +1,11 @@
 import path from "node:path";
 import Ajv2020 from "ajv/dist/2020.js";
 import type { ValidateFunction } from "ajv";
-import { getConfig, type Config, type LlmStep } from "./config.ts";
+import { getConfig, missingApiKey, missingApiKeyMessage, type Config, type LlmStep } from "./config.ts";
 import {
   classifyProviderError,
   LLMInvalidOutputError,
+  LLMNotConfiguredError,
   LLMQuotaError,
   LLMUnavailableError,
 } from "./errors.ts";
@@ -155,7 +156,9 @@ export function createLlmClient(options: LlmClientOptions): LlmClient {
 
   let provider: LlmProvider | null = options.provider ?? null;
   function getProvider(): LlmProvider {
-    provider ??= createGeminiProvider(config.geminiApiKey);
+    if (provider) return provider;
+    if (missingApiKey(config)) throw new LLMNotConfiguredError(missingApiKeyMessage(config));
+    provider = createGeminiProvider(config.geminiApiKey);
     return provider;
   }
 
@@ -165,6 +168,7 @@ export function createLlmClient(options: LlmClientOptions): LlmClient {
   }
 
   async function attempt(request: ProviderRequest): Promise<ProviderResult> {
+    getProvider();
     await limiter.acquire();
     try {
       return await getProvider().generate(request);

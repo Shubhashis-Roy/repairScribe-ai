@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createLlmClient } from "../src/core/shared/llm.ts";
 import {
   LLMInvalidOutputError,
+  LLMNotConfiguredError,
   LLMQuotaError,
   LLMUnavailableError,
 } from "../src/core/shared/errors.ts";
@@ -223,5 +224,22 @@ describe("tool calls", () => {
       { name: "lookup_customer", args: { phone: "+971500000101" } },
     ]);
     expect(provider.calls[0]!.tools).toHaveLength(1);
+  });
+});
+
+describe("missing API key", () => {
+  it("fails the call with a clear error, without retrying or waiting", async () => {
+    const sleep = vi.fn(async () => undefined);
+    const instance = createLlmClient({
+      config: testConfig({ geminiApiKey: "" }),
+      logger: createNullLogger(),
+      rateLimiter: { acquire: async () => undefined },
+      sleep,
+    });
+
+    await expect(instance.generateText({ step: "chat", prompt: "hi" })).rejects.toBeInstanceOf(
+      LLMNotConfiguredError,
+    );
+    expect(sleep).not.toHaveBeenCalled();
   });
 });

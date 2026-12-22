@@ -13,6 +13,8 @@ export class LLMInvalidOutputError extends LlmError {}
 
 export class RecordingMissingError extends LlmError {}
 
+export class LLMNotConfiguredError extends LlmError {}
+
 export interface ProviderFailure {
   kind: "unavailable" | "quota" | "other";
   status?: number;

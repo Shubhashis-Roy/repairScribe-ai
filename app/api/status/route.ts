@@ -1,4 +1,4 @@
-import { getConfig } from "@/src/core/shared/config.ts";
+import { getConfig, missingApiKey } from "@/src/core/shared/config.ts";
 import { createClock, deskStatus, formatDubai } from "@/src/core/partA/hours.ts";
 import { failed, ok } from "../_lib/http.ts";
 
@@ -9,6 +9,7 @@ export async function GET(): Promise<Response> {
     return ok({
       llmMode: config.llmMode,
       model: config.geminiModel,
+      apiKeyMissing: missingApiKey(config),
       simulatedNow: config.nowOverride ? formatDubai(now) : null,
       now: formatDubai(now),
       deskStatus: deskStatus(now),

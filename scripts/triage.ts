@@ -1,7 +1,7 @@
 import "dotenv/config";
 import path from "node:path";
 
-import { getConfig } from "../src/core/shared/config.ts";
+import { assertApiKey, getConfig } from "../src/core/shared/config.ts";
 import { createLlmClient } from "../src/core/shared/llm.ts";
 import { createRunLogger, type RunLogger } from "../src/core/shared/logger.ts";
 import { addAiText } from "../src/core/partB/aiText.ts";
@@ -64,6 +64,7 @@ draft until a person approves it.
 async function writeAiText(report: ReturnType<typeof runTriage>, logger: RunLogger): Promise<string | null> {
   try {
     const config = getConfig();
+    assertApiKey(config);
     const client = createLlmClient({ config, logger, promptVersion: PROMPT_VERSION });
     await addAiText(report, { client, model: config.models.triage });
     return null;

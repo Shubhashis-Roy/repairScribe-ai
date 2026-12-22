@@ -1,9 +1,11 @@
 import "dotenv/config";
-import { getConfig } from "../src/core/shared/config.ts";
+import { assertApiKey, getConfig } from "../src/core/shared/config.ts";
 import { getLlmClient } from "../src/core/shared/llm.ts";
 
 async function main(): Promise<void> {
-  const { models, geminiFallbackModel, llmMode } = getConfig();
+  const config = getConfig();
+  assertApiKey(config);
+  const { models, geminiFallbackModel, llmMode } = config;
   console.log(
     `LLM_MODE=${llmMode}  chat model=${models.chat}  fallback=${geminiFallbackModel || "(none)"}`,
   );

@@ -1,7 +1,7 @@
 import "dotenv/config";
 import fs from "node:fs";
 import path from "node:path";
-import { getConfig } from "../src/core/shared/config.ts";
+import { assertApiKey, getConfig } from "../src/core/shared/config.ts";
 import {
   audioMimeType,
   getLlmClient,
@@ -46,6 +46,7 @@ function loadFile(file: string, mimeType: string): LlmFile {
 
 async function main(): Promise<void> {
   const config = getConfig();
+  assertApiKey(config);
   const client = getLlmClient();
   const partA = path.join(config.paths.sampleData, "partA");
 

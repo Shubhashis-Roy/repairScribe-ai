@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ConfigError, __testing } from "../src/core/shared/config.ts";
+import { ConfigError, __testing, assertApiKey, missingApiKey } from "../src/core/shared/config.ts";
 
 const { buildConfig } = __testing;
 
@@ -13,9 +13,17 @@ describe("config", () => {
     expect(config.paths.sampleData).toBe("/repo/sample_data");
   });
 
-  it("requires an API key unless the mode is replay", () => {
-    expect(() => buildConfig({}, "/repo")).toThrow(ConfigError);
-    expect(buildConfig({ LLM_MODE: "replay" }, "/repo").llmMode).toBe("replay");
+  it("starts without an API key, and reports it as missing unless the mode is replay", () => {
+    const live = buildConfig({}, "/repo");
+    expect(live.llmMode).toBe("live");
+    expect(missingApiKey(live)).toBe(true);
+    expect(() => assertApiKey(live)).toThrow(ConfigError);
+
+    const replay = buildConfig({ LLM_MODE: "replay" }, "/repo");
+    expect(missingApiKey(replay)).toBe(false);
+    expect(() => assertApiKey(replay)).not.toThrow();
+
+    expect(missingApiKey(buildConfig({ GEMINI_API_KEY: "k" }, "/repo"))).toBe(false);
   });
 
   it("rejects an unknown LLM_MODE", () => {

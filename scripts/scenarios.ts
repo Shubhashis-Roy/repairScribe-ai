@@ -2,7 +2,7 @@ import "dotenv/config";
 import fs from "node:fs";
 import path from "node:path";
 import { createInterface, type Interface } from "node:readline/promises";
-import { getConfig } from "../src/core/shared/config.ts";
+import { assertApiKey, getConfig } from "../src/core/shared/config.ts";
 import { handleInbound, resetCase, type Outbound } from "../src/core/partA/engine.ts";
 import type { InboundMessage } from "../src/core/partA/intake.ts";
 import { createQueue } from "../src/core/partA/queue.ts";
@@ -181,6 +181,7 @@ async function runScenario(
 async function main(): Promise<void> {
   const options = parseArgs(process.argv.slice(2));
   const config = getConfig();
+  assertApiKey(config);
 
   if ((config.llmMode === "record" || config.llmMode === "replay") && !config.nowOverride) {
     throw new Error(

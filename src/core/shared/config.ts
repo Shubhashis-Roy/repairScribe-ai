@@ -78,9 +78,6 @@ function buildConfig(env: Env, rootDir: string): Config {
   }
 
   const geminiApiKey = env.GEMINI_API_KEY?.trim() ?? "";
-  if (!geminiApiKey && llmMode !== "replay") {
-    problems.push(`GEMINI_API_KEY is required when LLM_MODE is "${llmMode}"`);
-  }
 
   const geminiModel = env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
   const models = Object.fromEntries(
@@ -115,6 +112,21 @@ function buildConfig(env: Env, rootDir: string): Config {
       recordings: path.join(rootDir, "recordings"),
     },
   };
+}
+
+export function missingApiKey(config: Pick<Config, "llmMode" | "geminiApiKey">): boolean {
+  return config.llmMode !== "replay" && !config.geminiApiKey;
+}
+
+export function missingApiKeyMessage(config: Pick<Config, "llmMode">): string {
+  return (
+    `GEMINI_API_KEY is not set, so no AI call can be made in LLM_MODE=${config.llmMode}. ` +
+    `Add a key to .env, or set LLM_MODE=replay.`
+  );
+}
+
+export function assertApiKey(config: Config): void {
+  if (missingApiKey(config)) throw new ConfigError([missingApiKeyMessage(config)]);
 }
 
 let cached: Config | null = null;
