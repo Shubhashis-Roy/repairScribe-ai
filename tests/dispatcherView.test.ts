@@ -23,7 +23,7 @@ let queue: Queue;
 let caseStore: CaseStore;
 
 beforeEach(() => {
-  tmp = makeTmpDir("chs-panel-");
+  tmp = makeTmpDir("repairscribe-panel-");
   config = partAConfig(tmp);
   repo = createRepo(config);
   queue = createQueue(config);

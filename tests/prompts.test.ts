@@ -259,7 +259,7 @@ describe("prompt texts are intact", () => {
     ]) {
       expect(CONVERSATION_PROMPT).toContain(rule);
     }
-    expect(CONVERSATION_PROMPT.startsWith("You are the WhatsApp service assistant for CHS")).toBe(
+    expect(CONVERSATION_PROMPT.startsWith("You are RepairScribe AI, the WhatsApp service assistant")).toBe(
       true,
     );
   });

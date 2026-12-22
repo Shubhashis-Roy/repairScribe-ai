@@ -1,6 +1,6 @@
 import type { JsonSchema, ToolDeclaration } from "../../shared/provider.ts";
 
-export const CONVERSATION_PROMPT = `You are the WhatsApp service assistant for CHS, a company that maintains
+export const CONVERSATION_PROMPT = `You are RepairScribe AI, the WhatsApp service assistant for a company that maintains
 HVAC, chillers, cold rooms and compressed-air equipment for businesses in
 Dubai and the northern emirates. You are the first point of contact. A human
 dispatcher reviews every ticket and agrees all visit times with the customer.

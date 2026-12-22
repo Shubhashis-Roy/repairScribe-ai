@@ -309,7 +309,7 @@ function prepare(text: string, options: ScanOptions): string {
 
   if (options.emergencyLine) prepared = stripPhone(prepared, options.emergencyLine);
 
-  prepared = prepared.replace(/\b(?:CHS|TCK)-\d{3,6}\b/g, " <ticket-ref> ");
+  prepared = prepared.replace(/\b(?:RS|TCK)-\d{3,6}\b/g, " <ticket-ref> ");
 
   for (const allowed of options.ignore ?? []) {
     if (allowed.trim().length < 3) continue;

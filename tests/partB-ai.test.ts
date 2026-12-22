@@ -419,7 +419,7 @@ describe("the summary a person reads", () => {
 describe("--no-ai", () => {
   it("runs the whole triage with no model and no API key", () => {
     const dir = twoJobNight();
-    const out = fs.mkdtempSync(path.join(os.tmpdir(), "chs-partb-out-"));
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), "repairscribe-partb-out-"));
 
     const stdout = execFileSync(
       process.execPath,

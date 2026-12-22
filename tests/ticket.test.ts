@@ -24,7 +24,7 @@ let repo: Repo;
 let queue: Queue;
 
 beforeEach(() => {
-  tmp = makeTmpDir("chs-ticket-");
+  tmp = makeTmpDir("repairscribe-ticket-");
   config = partAConfig(tmp);
   repo = createRepo(config);
   queue = createQueue(config);
@@ -375,7 +375,7 @@ describe("queue", () => {
 
   it("numbers tickets in order", () => {
     const ticket = buildCodeOnlyTicket(completeCase(), deps(), "AI unavailable.");
-    expect(queue.upsert("case-a", ticket, NOW).ticket_id).toBe("CHS-0001");
-    expect(queue.upsert("case-b", ticket, NOW).ticket_id).toBe("CHS-0002");
+    expect(queue.upsert("case-a", ticket, NOW).ticket_id).toBe("RS-0001");
+    expect(queue.upsert("case-b", ticket, NOW).ticket_id).toBe("RS-0002");
   });
 });

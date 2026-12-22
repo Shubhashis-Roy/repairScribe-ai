@@ -98,7 +98,7 @@ describe("what must still get through", () => {
   });
 
   it("allows a ticket reference, which looks like a number", () => {
-    expect(codes("Your reference is CHS-0001.")).toEqual([]);
+    expect(codes("Your reference is RS-0001.")).toEqual([]);
   });
 
   it("allows a serial that was passed as this case's own", () => {
@@ -144,7 +144,7 @@ describe("what must still get through", () => {
 
 describe("narrowing the scan", () => {
   it("lets the dispatcher's confirmation state a time but not a price", () => {
-    const confirmation = "Your service visit for ticket CHS-0001 is confirmed for 2026-12-08 10:00-12:00.";
+    const confirmation = "Your service visit for ticket RS-0001 is confirmed for 2026-12-08 10:00-12:00.";
     expect(scanReply(confirmation, { only: ["price", "warranty"] })).toEqual([]);
     expect(codes(confirmation).length).toBeGreaterThan(0);
   });

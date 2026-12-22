@@ -122,7 +122,7 @@ export interface NightSpec {
 }
 
 export function writeNight(spec: NightSpec): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "chs-partb-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "repairscribe-partb-"));
 
   const flagHeader =
     "flag_id,night,building_id,building_name,unit,floor,meter_id,rule,severity,message," +

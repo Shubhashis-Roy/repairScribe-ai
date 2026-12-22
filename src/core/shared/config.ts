@@ -91,9 +91,9 @@ function buildConfig(env: Env, rootDir: string): Config {
   const maxRetries = readPositiveInt(env, "LLM_MAX_RETRIES", DEFAULT_MAX_RETRIES, problems);
   const maxRequestsPerMinute = readPositiveInt(env, "LLM_MAX_RPM", DEFAULT_RPM, problems);
 
-  const nowOverride = env.CHS_NOW?.trim() ?? "";
+  const nowOverride = env.REPAIRSCRIBE_NOW?.trim() ?? "";
   if (nowOverride && Number.isNaN(Date.parse(nowOverride))) {
-    problems.push(`CHS_NOW must be an ISO 8601 date-time, got "${nowOverride}"`);
+    problems.push(`REPAIRSCRIBE_NOW must be an ISO 8601 date-time, got "${nowOverride}"`);
   }
 
   if (problems.length > 0) throw new ConfigError(problems);

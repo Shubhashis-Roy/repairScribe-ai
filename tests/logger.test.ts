@@ -9,7 +9,7 @@ import { apiError, fakeProvider, testConfig, textResult } from "./helpers/fakes.
 let tmp: string;
 
 beforeEach(() => {
-  tmp = fs.mkdtempSync(path.join(os.tmpdir(), "chs-logs-"));
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), "repairscribe-logs-"));
 });
 
 afterEach(() => {

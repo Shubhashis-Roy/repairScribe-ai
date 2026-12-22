@@ -275,7 +275,7 @@ describe("runTriage on a night it has never seen", () => {
       ],
     });
 
-    const out = fs.mkdtempSync(path.join(os.tmpdir(), "chs-partb-out-"));
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), "repairscribe-partb-out-"));
     const written = writeReport(out, triage(dir));
 
     expect(written.jsonFile).toBe(path.join(out, "2027-04-09", "triage.json"));

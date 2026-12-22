@@ -30,7 +30,7 @@ let outbox: Outbox;
 let caseStore: CaseStore;
 
 beforeEach(() => {
-  tmp = makeTmpDir("chs-dispatcher-");
+  tmp = makeTmpDir("repairscribe-dispatcher-");
   config = partAConfig(tmp);
   repo = createRepo(config);
   queue = createQueue(config);
@@ -99,29 +99,29 @@ function deps(overrides: Partial<DispatcherDeps> = {}): Partial<DispatcherDeps> 
 
 describe("translationIsFaithful", () => {
   it("accepts a translation that kept the reference and the digits", () => {
-    const text = "زيارتكم لتذكرة CHS-0001 مؤكدة في 2026-12-08 10:00-12:00.";
-    expect(translationIsFaithful(text, "CHS-0001", "2026-12-08 10:00-12:00")).toBe(true);
+    const text = "زيارتكم لتذكرة RS-0001 مؤكدة في 2026-12-08 10:00-12:00.";
+    expect(translationIsFaithful(text, "RS-0001", "2026-12-08 10:00-12:00")).toBe(true);
   });
 
   it("accepts Arabic-Indic digits, because they are the same number", () => {
-    const arabic = "زيارتكم لتذكرة CHS-0001 مؤكدة في ٢٠٢٦-١٢-٠٨ ١٠:٠٠-١٢:٠٠.";
-    expect(translationIsFaithful(arabic, "CHS-0001", "2026-12-08 10:00-12:00")).toBe(true);
+    const arabic = "زيارتكم لتذكرة RS-0001 مؤكدة في ٢٠٢٦-١٢-٠٨ ١٠:٠٠-١٢:٠٠.";
+    expect(translationIsFaithful(arabic, "RS-0001", "2026-12-08 10:00-12:00")).toBe(true);
   });
 
   it("rejects a translation that lost a digit", () => {
-    const wrong = "زيارتكم لتذكرة CHS-0001 مؤكدة في 2026-12-08 1:00-12:00.";
-    expect(translationIsFaithful(wrong, "CHS-0001", "2026-12-08 10:00-12:00")).toBe(false);
+    const wrong = "زيارتكم لتذكرة RS-0001 مؤكدة في 2026-12-08 1:00-12:00.";
+    expect(translationIsFaithful(wrong, "RS-0001", "2026-12-08 10:00-12:00")).toBe(false);
   });
 
   it("rejects a translation that dropped the ticket reference", () => {
-    expect(translationIsFaithful("مؤكدة في 2026-12-08 10:00-12:00.", "CHS-0001", "2026-12-08 10:00-12:00")).toBe(
+    expect(translationIsFaithful("مؤكدة في 2026-12-08 10:00-12:00.", "RS-0001", "2026-12-08 10:00-12:00")).toBe(
       false,
     );
   });
 
   it("rejects a translation that added a price promise", () => {
-    const text = "Ticket CHS-0001 confirmed for 2026-12-08 10:00-12:00. This visit is free of charge.";
-    expect(translationIsFaithful(text, "CHS-0001", "2026-12-08 10:00-12:00")).toBe(false);
+    const text = "Ticket RS-0001 confirmed for 2026-12-08 10:00-12:00. This visit is free of charge.";
+    expect(translationIsFaithful(text, "RS-0001", "2026-12-08 10:00-12:00")).toBe(false);
   });
 });
 
@@ -150,7 +150,7 @@ describe("approveVisit", () => {
     const { ticketId } = queueTicket({ verified: true, language: "ar", caseId: "case-ar" });
     const llm = fakeLlmClient({
       structured: () => ({
-        message: "زيارتكم لتذكرة CHS-0001 مؤكدة في 2026-12-08 10:00-12:00. سنخبركم بأي تغيير.",
+        message: "زيارتكم لتذكرة RS-0001 مؤكدة في 2026-12-08 10:00-12:00. سنخبركم بأي تغيير.",
       }),
     });
 
@@ -264,11 +264,11 @@ describe("approveVisit", () => {
   it("keeps a translation that renames the weekday but keeps every digit", () => {
     const readable = friendlySlot({ date: "2026-12-09", windowFrom: "10:00", windowTo: "12:00" });
 
-    const arabic = "\u0632\u064A\u0627\u0631\u0629 CHS-0001 \u0645\u0624\u0643\u062F\u0629 \u064A\u0648\u0645 \u0627\u0644\u0623\u0631\u0628\u0639\u0627\u0621 9 \u062F\u064A\u0633\u0645\u0628\u0631 2026\u060C 10:00-12:00 (\u0628\u062A\u0648\u0642\u064A\u062A \u062F\u0628\u064A).";
-    expect(translationIsFaithful(arabic, "CHS-0001", readable)).toBe(true);
+    const arabic = "\u0632\u064A\u0627\u0631\u0629 RS-0001 \u0645\u0624\u0643\u062F\u0629 \u064A\u0648\u0645 \u0627\u0644\u0623\u0631\u0628\u0639\u0627\u0621 9 \u062F\u064A\u0633\u0645\u0628\u0631 2026\u060C 10:00-12:00 (\u0628\u062A\u0648\u0642\u064A\u062A \u062F\u0628\u064A).";
+    expect(translationIsFaithful(arabic, "RS-0001", readable)).toBe(true);
 
     const missingDay = arabic.replace(" 9 ", " ");
-    expect(translationIsFaithful(missingDay, "CHS-0001", readable)).toBe(false);
+    expect(translationIsFaithful(missingDay, "RS-0001", readable)).toBe(false);
   });
 
   it("requires a dispatcher name, so a confirmation always has an owner", async () => {
@@ -333,22 +333,22 @@ describe("the order the dispatcher works in", () => {
 
   it("puts safety first, then urgency, then the newest of equals", () => {
     const sorted = sortQueueForDispatcher([
-      envelope("CHS-0001", "2026-12-07T09:00:00Z", { urgency_suggested: "P3" }),
-      envelope("CHS-0002", "2026-12-07T10:00:00Z", { urgency_suggested: "P1" }),
-      envelope("CHS-0003", "2026-12-07T11:00:00Z", { urgency_suggested: "P3" }),
-      envelope("CHS-0004", "2026-12-07T08:00:00Z", {
+      envelope("RS-0001", "2026-12-07T09:00:00Z", { urgency_suggested: "P3" }),
+      envelope("RS-0002", "2026-12-07T10:00:00Z", { urgency_suggested: "P1" }),
+      envelope("RS-0003", "2026-12-07T11:00:00Z", { urgency_suggested: "P3" }),
+      envelope("RS-0004", "2026-12-07T08:00:00Z", {
         urgency_suggested: "P4",
         status: "escalated_to_human_now",
       }),
-      envelope("CHS-0005", "2026-12-07T12:00:00Z", { urgency_suggested: "P1" }),
+      envelope("RS-0005", "2026-12-07T12:00:00Z", { urgency_suggested: "P1" }),
     ]);
 
     expect(sorted.map((item) => item.ticket_id)).toEqual([
-      "CHS-0004",
-      "CHS-0005",
-      "CHS-0002",
-      "CHS-0003",
-      "CHS-0001",
+      "RS-0004",
+      "RS-0005",
+      "RS-0002",
+      "RS-0003",
+      "RS-0001",
     ]);
   });
 });

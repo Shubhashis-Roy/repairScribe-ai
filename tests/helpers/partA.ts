@@ -18,7 +18,7 @@ export function partAConfig(tmp: string, overrides: Partial<Config> = {}): Confi
   return config;
 }
 
-export function makeTmpDir(prefix = "chs-parta-"): string {
+export function makeTmpDir(prefix = "repairscribe-parta-"): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
 

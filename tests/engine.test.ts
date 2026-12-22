@@ -31,7 +31,7 @@ let outbox: Outbox;
 let caseStore: CaseStore;
 
 beforeEach(() => {
-  tmp = makeTmpDir("chs-engine-");
+  tmp = makeTmpDir("repairscribe-engine-");
   config = partAConfig(tmp);
   repo = createRepo(config);
   queue = createQueue(config);

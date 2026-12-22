@@ -12,7 +12,7 @@ import { fakeProvider, testConfig, textResult } from "./helpers/fakes.ts";
 let tmp: string;
 
 beforeEach(() => {
-  tmp = fs.mkdtempSync(path.join(os.tmpdir(), "chs-replay-"));
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), "repairscribe-replay-"));
 });
 
 afterEach(() => {

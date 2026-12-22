@@ -1,6 +1,6 @@
 import type { JsonSchema } from "../../shared/provider.ts";
 
-export const TICKET_PROMPT = `You write the English part of a service ticket for CHS technicians.
+export const TICKET_PROMPT = `You write the English part of a service ticket for the service technicians.
 You receive: the full conversation (original language), transcripts and
 translations of voice notes, results from reading photos, and the case
 facts recorded during the conversation.

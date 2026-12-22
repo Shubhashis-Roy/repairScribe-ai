@@ -35,7 +35,7 @@ export interface Queue {
 }
 
 export function formatTicketId(sequence: number): string {
-  return `CHS-${String(sequence).padStart(4, "0")}`;
+  return `RS-${String(sequence).padStart(4, "0")}`;
 }
 
 export function createQueue(config: Config = getConfig()): Queue {

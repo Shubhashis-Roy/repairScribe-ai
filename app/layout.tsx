@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "CHS service desk",
+  title: "RepairScribe AI",
   description: "WhatsApp-style service-ticket assistant and dispatcher review",
 };
 

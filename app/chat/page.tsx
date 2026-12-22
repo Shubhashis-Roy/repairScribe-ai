@@ -297,7 +297,7 @@ export default function ChatPage() {
             C
           </span>
           <div className="min-w-0 flex-1 leading-tight">
-            <p className="truncate font-medium">CHS Service</p>
+            <p className="truncate font-medium">RepairScribe AI</p>
             <p className="truncate text-xs text-white/70">
               {sending ? "typing…" : "WhatsApp simulator"}
             </p>
@@ -560,7 +560,7 @@ function Bubble({ message }: { message: TranscriptMessage }) {
 
         {fromDispatcher && (
           <span className="mb-0.5 block text-[11px] font-bold" style={{ color: BAR }}>
-            CHS Dispatcher
+            RepairScribe AI Dispatcher
           </span>
         )}
 

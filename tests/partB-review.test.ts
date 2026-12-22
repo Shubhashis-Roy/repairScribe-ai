@@ -23,7 +23,7 @@ import { twoJobNight } from "./helpers/partB.ts";
 const NIGHT = "2026-11-26";
 
 function triaged(): { root: string; report: TriageReport } {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "chs-review-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repairscribe-review-"));
   const report = runTriage({
     dir: twoJobNight(),
     logger: createNullLogger(),
@@ -226,7 +226,7 @@ describe("the list the page draws", () => {
   });
 
   it("has nothing to show before the first triage run", () => {
-    const empty = fs.mkdtempSync(path.join(os.tmpdir(), "chs-review-empty-"));
+    const empty = fs.mkdtempSync(path.join(os.tmpdir(), "repairscribe-review-empty-"));
     expect(listNights(empty)).toEqual([]);
     expect(loadView(empty)).toBeNull();
     expect(() => loadView(empty, NIGHT)).toThrow(/npm run triage/);

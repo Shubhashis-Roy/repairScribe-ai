@@ -23,7 +23,7 @@ const pages = [
 export default function Home() {
   return (
     <main className="mx-auto max-w-2xl p-8">
-      <h1 className="text-2xl font-semibold">CHS service desk</h1>
+      <h1 className="text-2xl font-semibold">RepairScribe AI</h1>
       <p className="mt-2 text-neutral-600">
         A prototype service desk: an assistant takes the customer&apos;s message and drafts a
         ticket, and a human dispatcher is the only one who can agree a visit time. All data here is

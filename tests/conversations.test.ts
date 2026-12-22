@@ -9,7 +9,7 @@ let tmp: string;
 let config: Config;
 
 beforeEach(() => {
-  tmp = makeTmpDir("chs-conv-");
+  tmp = makeTmpDir("repairscribe-conv-");
   config = partAConfig(tmp);
 });
 

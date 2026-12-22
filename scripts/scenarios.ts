@@ -184,8 +184,8 @@ async function main(): Promise<void> {
 
   if ((config.llmMode === "record" || config.llmMode === "replay") && !config.nowOverride) {
     throw new Error(
-      `LLM_MODE=${config.llmMode} needs a fixed clock. Set CHS_NOW, for example:\n` +
-        `  CHS_NOW=2026-12-07T09:30:00+04:00 LLM_MODE=${config.llmMode} npm run scenarios`,
+      `LLM_MODE=${config.llmMode} needs a fixed clock. Set REPAIRSCRIBE_NOW, for example:\n` +
+        `  REPAIRSCRIBE_NOW=2026-12-07T09:30:00+04:00 LLM_MODE=${config.llmMode} npm run scenarios`,
     );
   }
 
