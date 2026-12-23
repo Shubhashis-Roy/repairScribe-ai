@@ -293,7 +293,7 @@ export default function DispatcherPage() {
             Refresh
           </button>
           <Link
-            href="/"
+            href="/app"
             className="flex items-center gap-1.5 rounded px-3 py-1.5 text-sm font-medium text-white shadow-sm transition hover:brightness-110"
             style={{ background: BRAND }}
           >

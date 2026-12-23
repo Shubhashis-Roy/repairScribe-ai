@@ -208,7 +208,7 @@ Writes `data/partB/<night>/summary.md` and `triage.json`.
 npm run dev
 ```
 
-Open http://localhost:3000 → `/chat`, `/dispatcher`, `/review`.
+Open http://localhost:3000 → the website (`/`), sign-in (`/login`) and the app shell (`/app`). The working tools are `/chat`, `/dispatcher` and `/review`.
 
 ### 7. Run the chat scenarios (needs a key)
 

@@ -1,7 +1,392 @@
 # AI-use notes
 
 Working notes for the write-up's AI-use declaration: what the AI wrote, what I
-checked, and the assumptions it made along the way. One entry per phase.
+checked, and the assumptions it made along the way. It opens with the product
+idea, then gives an overview of what the project does today, and ends with the
+build log, one entry per phase.
+
+---
+
+# Part 0 — The product idea
+
+## Where it came from
+
+This started as the CHS take-home (job AIL-2611): two small AI tools for an
+HVAC, chiller and compressed-air service company in Dubai. The take-home is
+done and submitted. **I am now building the idea out into a full product:
+RepairScribe AI.**
+
+## In one line
+
+**RepairScribe AI is an AI operations assistant for HVAC and cooling service
+companies. It turns messy input, like customer WhatsApp messages and overnight
+meter flags, into clean, checked work that a human approves with one click.**
+
+## The problem
+
+- **Taking in service requests is slow and manual.** Customers phone or email
+  when a chiller, cold room, compressor or AC fails, often in Arabic, Hindi,
+  Urdu or another language. Dispatchers re-type details, chase serial numbers
+  and miss urgent cases.
+- **Billing checks drown the analyst.** A nightly rule engine flags about 150
+  suspicious BTU-meter readings across about 2,500 meters. Someone has to read
+  every line, work out what matters, and chase the right team. Lost revenue and
+  billing disputes slip through.
+
+## The two sides of the product
+
+1. **Front door: customers → tickets.**
+   - A customer sends a message on WhatsApp in their own language, as text, a
+     voice note or a photo.
+   - The AI understands it, identifies the customer and the machine, asks only
+     for what is still missing, and spots emergencies.
+   - The dispatcher gets a ready English ticket.
+   - The AI never promises a time, price or warranty. Only the dispatcher
+     confirms a visit.
+2. **Back office: meter flags → work orders.**
+   - Instead of 150 flag lines, the analyst gets a short ranked to-do list,
+     e.g. "these 20 meters are one plant problem, AED X at risk, here is the
+     draft work order for the plant operator".
+   - Each job shows its cause, an honest confidence level ("cannot tell from
+     this data" when that is the truth) and the money at risk, split into
+     *bill held*, *bill too low* and *bill too high*.
+   - A human approves, edits or rejects every draft.
+
+## What makes it different from a chatbot
+
+- **AI handles language only:** understanding, transcribing, reading photos,
+  and writing replies, tickets and work orders.
+- **Code makes the decisions:** what information is missing, what may and may
+  not be said to a customer, all money arithmetic, grouping and ranking, and a
+  fact check that the AI did not invent a meter, number or cause.
+- **A human signs off on anything risky:** visit confirmations and work orders.
+- **It keeps working when the AI fails:** fixed safe messages, template
+  wording, and a ticket is still created. Nothing is lost.
+
+That combination is what makes it safe to put in front of real customers and
+real bills.
+
+## Who it is for and why they pay
+
+- **Users:** HVAC, chiller, cold-room, compressed-air and facility-management
+  service companies, and specifically their dispatchers, billing analysts and
+  site, plant and developer teams.
+- **Value:**
+  - less dispatcher and analyst time per ticket and per night;
+  - customers can report faults in their own language, any time;
+  - lost revenue and billing disputes are caught early;
+  - safety cases are escalated at once;
+  - every decision is logged and has a named owner.
+
+## Roadmap toward a full product
+
+| Area | Today (take-home) | Full product |
+|---|---|---|
+| Messaging | Simulated chat page | WhatsApp Cloud API (webhook, media download, template messages), plus email and web form |
+| Data | JSON files | A real database (Postgres) with migrations |
+| Users | Names typed in | Login and roles (dispatcher, reviewer, admin, technician) |
+| Customers and machines | Static sample files | A customer and machine register, with imports and edits |
+| Tickets | Queue + approve | Technician scheduling, job status, mobile view for technicians, SLA timers |
+| Meter triage | Run from a script on CSVs | Nightly scheduled import, history across nights, notifications |
+| New features | Design note only | **AI bill estimates** that hold up when a resident disputes them; a **monthly energy-efficiency report** per building, with fixes and AED savings |
+| Operations | Local only | Deployment, monitoring, AI cost tracking, a dashboard of AI quality |
+| Brand | Placeholder icon | Dark AI + hardware identity: a hex-nut hexagon with circuit traces, in cyan → violet |
+
+## Open decision
+
+- **One company (CHS) or SaaS for many companies?** Still to decide. SaaS needs
+  separate accounts per company (multi-tenancy), per-company policies and
+  branding, and subscription billing, which changes the architecture from the
+  start.
+
+---
+
+# Part 1 — What this project is and what it does
+
+## In one line
+
+**RepairScribe AI** is my answer to the CHS take-home (job AIL-2611, "AI
+Applications Lead"). It is two AI tools for a maintenance company that looks
+after HVAC, chillers, cold rooms and compressed air. Rule behind both tools:
+**the AI handles language, code enforces the rules and does the numbers, and a
+person makes every decision that matters.** All data is synthetic.
+
+| | Part A — Service Desk Assistant | Part B — Morning Meter Triage |
+|---|---|---|
+| Who uses it | Customers on WhatsApp-style chat, plus a human dispatcher | A billing/operations analyst each morning |
+| Input | Text, voice notes and photos, in any language | One night's CSVs of BTU-meter rule flags, readings, meters, buildings, tariff |
+| Output | An English ticket (JSON, checked against the schema) in a dispatcher queue, and replies to the customer in their own language | A ranked list of jobs with AED at risk and draft work orders (`summary.md`, `triage.json`), plus a review page |
+| Human step | The dispatcher approves or rejects; only an approval sends a visit confirmation | The reviewer approves, edits or rejects each draft; **nothing is ever sent** |
+
+## Tech stack
+
+- **Next.js 16.5 + React 19.3** (App Router) for the UI and the API routes,
+  with Tailwind 4.
+- **TypeScript run directly by Node 24** (type stripping): no `tsx`, imports
+  carry `.ts` extensions, no enums or constructor parameter properties.
+- **Google Gemini** through `@google/genai` (stateless `generateContent`).
+  The default model is `gemini-3.5-flash-lite`; the fallback is
+  `gemini-3.8-flash`.
+- **Ajv** (JSON Schema 2020) checks every structured AI output and the final
+  ticket.
+- **Vitest**: 420 tests across 27 files. The AI provider is mocked, so the
+  tests make no network calls.
+- Size: about 10,000 lines of TypeScript under `src/core/`.
+
+## Architecture
+
+```
+app/            Next.js pages (/chat, /dispatcher, /review) + 13 thin API routes
+src/core/
+  shared/       config, LLM client, Gemini adapter, record/replay, rate limiter,
+                error classes, JSONL run logger, prompt versioning
+  partA/        intake, language, hours, safety, guardrails, fallbacks, tools,
+                case state, engine, ticket, queue, dispatcher, outbox, prompts
+  partB/        csv/load, rules, meter-level cases, grouping, money, assess,
+                work orders, facts packet, AI text, fact checker, wording,
+                report, review
+scripts/        triage.ts, scenarios.ts, check-llm.ts, llm-smoke.ts
+tests/          one Vitest file per area + helpers (fake provider, fixtures)
+sample_data/    copy of the candidate pack's data (original left untouched)
+recordings/     saved AI responses for replay mode (Part B only so far)
+data/, logs/    runtime state and JSONL run logs (gitignored)
+```
+
+- All business logic is in `src/core/`, which imports nothing from Next or
+  React. The `app/` layer only parses requests and returns JSON.
+- Mocked parts: WhatsApp (the chat page stands in for it and replies go to
+  `data/outbox.jsonl`), the database (JSON files under `data/`) and auth
+  (reviewer and dispatcher names are typed in).
+
+## Shared AI layer (`src/core/shared/`)
+
+- **One LLM client** for every step: `transcribe`, `vision`, `chat`, `ticket`
+  and `triage`. Each step can use its own model (`MODEL_<STEP>`).
+- **Reliability**: a timeout (`LLM_TIMEOUT_MS`), retries with backoff
+  (`LLM_MAX_RETRIES`) and a requests-per-minute limit (`LLM_MAX_RPM`). Errors
+  are sorted into unavailable / quota / invalid output / not configured. If the
+  main model is busy, the fallback model gets **exactly one** request.
+- **Structured output**: every JSON answer is checked against its schema. If
+  the answer is invalid, the client raises `LLMInvalidOutputError` and the
+  caller falls back to fixed wording.
+- **Record / replay** (`LLM_MODE=live|record|replay`): responses are stored
+  under `recordings/`, keyed by the request, so a reviewer can run the project
+  with no API key. `REPAIRSCRIBE_NOW` freezes the clock, because the Dubai time
+  is part of the chat prompt and so part of the recording key.
+- **Prompt versioning**: Part A and Part B each have their own
+  `PROMPT_VERSION`, so rewording one part does not invalidate the other part's
+  recordings.
+- **Thought signatures**: Gemini's `thoughtSignature` on function-call parts is
+  kept and sent back on later rounds, so multi-round tool calls work.
+- **Run log**: every conversation, tool call, AI call, retry, fallback and
+  final result is written to `logs/*.jsonl`.
+
+## Part A — Service Desk Assistant, in detail
+
+**Flow:** message → intake → conversation engine (AI + tools) → code checks →
+reply to the customer + English ticket → dispatcher queue → human decision →
+visit confirmation.
+
+1. **Intake** (`intake.ts`)
+   - Voice note → AI transcription in the right script (Devanagari for Hindi,
+     Urdu script for Urdu, Arabic script for Arabic).
+   - Photo → AI vision reads the serial number and error code from nameplates
+     and controller screens.
+   - A caption typed with a photo or voice note is kept as the customer's own
+     words.
+   - Guards against empty, oversized, too-long and unreadable input. An unclear
+     voice note gets a polite "please resend".
+2. **Language** (`language.ts`): the reply goes out in the language the
+   customer actually used, even when their record says otherwise (S7). If the
+   message carries no language signal, the record's `language_preference` is
+   used.
+3. **Conversation engine** (`engine.ts`) — the AI has four tools, all tied to
+   the real sender's phone number (`tools.ts`):
+   - `get_sender_profile` — phone → customer.
+   - `list_sender_machines` — that customer's machines.
+   - `find_machine` — look up a serial. It never shows another customer's
+     machine.
+   - `update_case` — record facts (symptom, error code, urgency, requested
+     time, machine description).
+4. **Code decides, not the AI:**
+   - **Missing info** (`caseState.ts`): who and which site, which machine, the
+     symptom and error code, urgency. The reply asks at most two questions at a
+     time.
+   - **Machine match**: `confirmed_by_customer`, `matched_from_photo`, inferred
+     or unknown. The AI only reports where a serial came from. A guess is never
+     treated as confirmed, and if several machines fit, the customer is asked
+     which one (by type and location, never by serial).
+   - **Duplicates** of tickets in `open_tickets.json` are flagged, but only
+     against a confirmed machine.
+   - **Requested time** is stored word for word as *requested, not agreed*.
+     Words like "asap" or "jaldi" count as urgency, not as a time.
+   - **Unverified senders** (unknown or non-authorised numbers): a ticket is
+     still raised, nothing from the customer records is revealed, a serial is
+     not required, and the dispatcher must call back before approving.
+5. **Safety** (`safety.ts`): gas smell, smoke, sparks and similar → P1,
+   escalated at once, with the emergency line sent once per conversation (and
+   again only if a new symptom appears). A P1 that is not a safety case gets its
+   own fixed message.
+6. **Desk hours** (`hours.ts`): Dubai time. Outside hours the customer gets a
+   closed-desk note once per case.
+7. **Guardrails** (`guardrails.ts`): every outgoing message is scanned in
+   English, Arabic, Hindi and Urdu, with Unicode-safe matching. Blocked: visit
+   times, arrival windows, vague timing ("soon"), prices, "free", warranty and
+   contract cover, technician names, other customers' data, saying "logged"
+   while the case is incomplete, too many questions, and asking an unverified
+   sender for a serial. A blocked reply is regenerated once; if it still fails,
+   it is replaced with a fixed safe message (`fallbacks.ts`, four languages).
+8. **Graceful failure**: if the AI is down or returns rubbish, the customer
+   gets a fixed message **and a ticket is still created**. Conversations are
+   capped at 12 customer turns.
+9. **Ticket** (`ticket.ts`): English JSON checked against
+   `ticket_schema.json`, even when the chat was in another language. A
+   non-English field gets one rewrite, then the offending text is dropped. The
+   customer's quoted requested time is left as they wrote it. Notes for the
+   dispatcher say once, in plain words, whether the machine is confirmed.
+10. **Queue and dispatcher** (`queue.ts`, `dispatcher.ts`,
+    `dispatcherView.ts`): sorted by urgency (worst first), newest first within
+    each urgency. Approve (with a visit date) or reject. Only an approval sends
+    a confirmation, written in the customer's language, and code checks that
+    the translation still has the right date and ticket id. The message goes to
+    `outbox.ts` (append-only).
+11. **UI**:
+    - `/chat` — phone-style WhatsApp look: bubbles, ticks, attachments, sample
+      contacts and files, the customer's own message shown while waiting, a
+      typing indicator, and "New conversation".
+    - `/dispatcher` — queue table with a 70% side drawer for ticket detail and
+      the approval form.
+12. **Scenarios** (`scripts/scenarios.ts`) run the seven visible cases (S1–S7):
+    - S1 English, complete message.
+    - S2 Arabic, machine not named.
+    - S3 Hindi voice note + nameplate photo.
+    - S4 Urdu + controller photo, customer asks for a time.
+    - S5 unknown number.
+    - S6 voice note that cannot be understood.
+    - S7 Arabic voice note from a customer whose record says English.
+
+    `--only` and `--interactive` are supported.
+
+## Part B — Morning Meter Triage, in detail
+
+**Flow:** CSVs → code (parse, merge, group, price, assess, rank) → AI writes
+the wording only → fact checker → `summary.md` + `triage.json` → `/review`.
+
+1. **Load** (`csv.ts`, `load.ts`): `reading_flag.csv`, `readings_last14.csv`,
+   `meters.csv`, `buildings.csv`, `building_callouts.csv` and the tariff JSON.
+   `--dir` points it at any other night that has the same columns.
+2. **Rule table** (`rules.ts`) — 15 rules, each with a severity, the usual
+   cause, the default owner, the default confidence, and what counts as
+   evidence that the meter was fitted wrong:
+   - **R1/R2/R3**: running total down / reset / negative.
+   - **E1–E5**: no energy counted / kWh stuck / too low / too high / power
+     mismatch.
+   - **T1–T3**: temperature out of range / return colder than supply / supply
+     water too warm.
+   - **F1/F2**: water flowing backwards / flow with no temperature difference.
+   - **U1/U2**: 4× the unit's usual night / readings frozen.
+3. **Meter cases** (`meterLevel.ts`): a meter's several flag rows become one
+   case, headed by its worst and most specific rule (e.g. T2 over the E5/F2 it
+   causes, E1 over E3).
+4. **Grouping by likely root cause** (`grouping.ts`):
+   - Meters are first split by bill effect and sub-cause (`outcomeKey`).
+   - They are then linked by gateway, install batch, identical anomaly or
+     first-flagged night, and connected groups become one job.
+   - Sharing tonight's date alone does not link flags.
+   - A catch-up after missed nights is "Bill OK, no action".
+5. **Money in AED** (`money.ts`), per night and in total so far, in three
+   separate buckets that are never added together:
+   - *bill held*;
+   - *bill too low* (lost revenue);
+   - *bill too high* (dispute or credit).
+
+   Jobs with no bill effect are counted separately. The "if billed unchecked"
+   figure is shown for R-rule faults (−13,140.55 AED on the sample night, which
+   would bill as credits).
+6. **Assess** (`assess.ts`): the cause, the confidence (high / medium /
+   *cannot tell from this data*), the owner (site team, developer / data
+   pipeline, plant operator, billing team) and the urgency (today / this week /
+   scheduled / monitor). Urgency is scored from AED per night, how many meters
+   are affected and how severe the rule is. If a meter read normally for weeks
+   before the flag, the rule's "fitted wrong at installation" cause is ruled
+   out and the confidence drops to "cannot tell".
+7. **Work orders** (`workOrders.ts`): plain English, one per job, addressed to
+   the right team, saying what to check, where (building, floor, meter IDs),
+   why it matters and how urgent it is.
+8. **AI wording** (`facts.ts`, `aiText.ts`, `prompts/triage.ts`):
+   - The model gets a fact packet per group and writes prose only: the cause
+     text, the checks, why it matters, and one summary paragraph for the night.
+   - Its schema has no fields for owner, urgency, confidence, meters or AED, so
+     it cannot change a decision or a number.
+   - Groups are sent 15 per call, so a whole run is about 5 AI calls.
+   - A batch refused because the service is busy is retried once at the end of
+     the run. A quota error is not retried.
+   - The model's titles are stored but not used, so every title in the list has
+     the same format.
+9. **Fact checker** (`textCheck.ts`): every meter ID, building, rule code,
+   count and figure in the AI text must exist in that group's packet, and a
+   "cannot tell" group must not claim a cause. A failure gets one correction
+   attempt; after that the template wording is kept. A rejected draft is never
+   shown in `summary.md`.
+10. **Reviewer-facing wording** (`wording.ts`): no raw errors, JSON or score
+    strings are shown to reviewers. Urgency is written as a sentence and dates
+    as "21–23 Nov 2026".
+11. **Report** (`report.ts`): `data/partB/<night>/summary.md` and
+    `triage.json`. CLI flags: `--dir`, `--out`, `--no-ai`, `--help`.
+12. **Review** (`review.ts`, `/review`):
+    - Approve, edit (the original is kept) or reject (a reason is required).
+    - The reviewer's name is typed for each decision, never remembered between
+      jobs.
+    - Decisions go to an append-only `review.json`. `triage.json` is never
+      written to.
+    - Decisions are matched to jobs by `group_id`, so they survive a re-run.
+    - Times are shown in Dubai time. There is no send route at all.
+
+**Sample night (2026-11-26) results:**
+
+- 113 flag rows across 93 meters, grouped into 34 jobs.
+- Bill held: AED 10,133.95.
+- Bill too low: AED 2,030.05.
+- Bill too high: AED 1,622.75.
+- 8 jobs due today.
+- 3 flags explained away (no action).
+- 19 of 34 work orders use AI wording.
+
+## How to run
+
+```bash
+npm install && cp .env.example .env
+npm test                              # 420 tests, no network
+LLM_MODE=replay npm run triage        # Part B with no API key
+npm run dev                           # /chat, /dispatcher, /review on :3000
+npm run scenarios                     # Part A scenarios (needs GEMINI_API_KEY)
+npm run typecheck && npm run lint
+```
+
+## Deliverables and status
+
+- **Code**: pushed to `github.com/Shubhashis-Roy/chs-service-assistant`
+  (`main`). The latest commit is "fix: update ui & readme file".
+- **Docs** (in `../docs/`): `AIL-2611_Design_Note.pdf`,
+  `AIL-2611_Writeup.pdf`, and the demo video
+  `AIL-2611_Shubhashis_Roy_CHS_Takehome_Demo.mov`.
+- **Known limits**:
+  - There are no Part A recordings yet (`scenarios/answers.json` is empty), so
+    Part A needs an API key to show real replies; without one it shows the
+    AI-down path.
+  - The saved triage replay gives 19/34 AI wording and 15 templates.
+  - The Arabic, Hindi and Urdu fixed messages need a native speaker's check.
+  - Part B has been tested on one night of data only.
+- **Future work**:
+  - The real WhatsApp Cloud API.
+  - Grouping a burst of messages into one turn.
+  - A real database, auth and roles.
+  - AI-estimated bills for untrusted readings.
+  - Monthly energy-efficiency reports per building.
+
+---
+
+# Part 2 — Build log (what the AI wrote, what I checked)
 
 ## Part A, phase 1 — data, state, tools, language, hours
 Written by AI: `src/core/partA/repo.ts`, `caseState.ts`, `tools.ts`,
@@ -137,3 +522,6 @@ Requested time vs deadline: I had Claude trace the data path before touching any
 - PART B RETRY STRATEGY, from the 14:30 record run (44 Gemini requests, 36 of them 503s, 15 work orders lost): the 503 spike lasted about four minutes and everything batch 1 did - the call, the fallback, both halves of the split and both of their fallbacks - finished ten seconds before the service came back, while batch 2 then succeeded on its second attempt. Nothing was wrong with the batch; it used up every chance it had inside the bad window and was never looked at again. So (A) a batch refused with `LLMUnavailableError` is now put aside and retried once at the end of the run, after the summary call: the rest of the run takes minutes, which is the cheapest gap to wait out an outage, and in that run the retry would have landed about thirty seconds after recovery. A quota error or a bad request is not deferred - it fails the same way later and would come out of tomorrow's quota. (B) the in-line split-on-503 is removed. It was the wrong remedy for the symptom: halving a batch cannot help when the model itself is refusing, and in the only run that exercised it it spent 24 of the 44 requests and recovered nothing. (C) `runWithFallback` in shared/llm.ts now gives the fallback model one request instead of a second full retry loop - a model that is busy now was busy a second ago, and the fallback is the scarcer one: that run spent 18 requests on a model whose free tier is 20 a day, all 503s. Part A uses the same client and the same path; its tests pass unchanged. Projected on the same outage: 14 requests for batch 1 instead of 36, 2 on the fallback instead of 18. `ai_text_split` is gone from the run log and `ai_text_retry` replaces it. Proven by four new tests in partB-ai (retried once after the summary, in that order; still busy at the end keeps templates; a daily quota is not deferred; only the refused batch is redone) and one in llm-reliability (3 attempts on the step's model, exactly 1 on the fallback); four mutants - no deferral, retry moved before the summary, quota deferred too, fallback given the full loop again - all caught. 417 tests green. No triage run: replay would overwrite the record run's triage.json with the stale-recording result, and a live run was not mine to make.
 - PART B REVIEW, SIGNING A DECISION: the reviewer name has moved off the filter bar and onto each job, in the "Your decision" panel beside Approve / Edit / Reject, and it starts empty every time a job is opened. The old field was typed once and remembered in localStorage, which is wrong for the way this page is actually used: a night's jobs are split between people, so a name left in the box signs whatever the next person decides, and the one record that says who to go back to about an approval becomes the name of whoever reviewed the job before it. Approve, "Save and approve" and "Reject this job" are disabled until a name is typed, with a hint under the field saying why it is not carried over; the Edit button still opens the editor, because reading the draft in the box is not a decision. The refusal itself stays in `recordDecision` - the disabled buttons are a convenience, not the rule. What a decision reads as is now built in review.ts, not the page: `decisionLine` gives "Approved by Aisha, 26 Nov 2026, 09:10 Dubai time" and the view carries it on the row, on the panel, and on each entry of the collapsed `earlier` list, so the list, the detail and the history cannot drift apart and the Dubai clock is applied in exactly one place. Decisions are still stored in UTC, because a stored timestamp has to mean one thing; 05:10Z is the morning meeting in the office that reads this. The reason is shown beside a rejection in both places. Nothing in the history changed shape - the file is still append-only and triage.json is still never written. Proven by three new tests in partB-review (an unsigned decision refused for all three actions with nothing written; a name stored per decision and read back on the right row, with 05:10 UTC shown as 09:10; the replaced decision keeping its own name and time in `earlier`); three mutants - the timezone set to UTC, `earlier` emptied, the name requirement replaced by a default of "unknown" - all caught. 420 tests green, build clean.
 - README FOR REVIEWERS: rewritten as eleven short sections (what it is, quick start, modes and every .env variable, Part A, Part B, design choices, what is mocked, assumptions, known limits, tests, layout). Every command in it was checked against package.json before it was written - `dev`, `build`, `start`, `lint`, `typecheck`, `test`, `test:watch`, `triage`, `scenarios`, `check:llm`, `llm:smoke` are the only scripts that exist, and the flags quoted (`--dir`, `--out`, `--no-ai`, `--help`, `--only`, `--interactive`, `--answers`) come from the two scripts' own argument parsers. Three claims the old README made did not survive the check and are now corrected rather than repeated: (1) it said the whole of Part A runs with no key from `recordings/`, but `recordings/` holds only `triage/` - there are no Part A recordings at all, so Part A without a key demonstrates the AI-is-down path and nothing else, and the quick start says so instead of promising otherwise; (2) it said the dispatcher's approve form will not submit without the call-back tick, but the form only disables on `needs_info` - the refusal is `approveVisit` in dispatcher.ts, which is where it belongs and is now how it is described; (3) `LLM_MAX_RETRIES` is 3 in config.ts and 5 in .env.example, so the table says both. The quick start is five commands by dropping `npm run scenarios` from it rather than by inventing a `demo` script, since no code change was allowed and a sixth command that cannot work without a key is worse than an honest note. Known limits are measured, not guessed: replay today gives 19 of 34 jobs AI wording and 15 templates, read from the 14:30 record log and the 14:34 replay log (4 recordings on disk, one batch of 15 never recorded), and the summary paragraph's spelled-out numbers ("ten thousand one hundred thirty three decimal nine five AED") are quoted from the committed summary.md. No code was touched and no API call was made.
+- WEBSITE, LOGIN AND APP SHELL: the design was made as a static HTML/CSS/JS bundle (Claude artifact, saved to ~/Downloads/RepairScribe AI) and ported into Next.js by Claude Code. `/` is the marketing site, `/login` a preview sign-in (any email + 8-character password; no auth backend yet, and the form says so), and `/app` the new app shell with a SAMPLE-data dashboard; its Conversations, Dispatcher queue, Meter triage and Reviews views link to the working `/chat`, `/dispatcher` and `/review`. The one structural decision: the new pages live in their own root layout, `app/(site)`, and the existing tools moved unchanged into `app/(tools)`, because the design's CSS styles bare `section`, `footer` and `dialog` and a `.link` class that would otherwise leak into the Tailwind pages and into each other. For the same reason the three new pages link to each other with plain `<a>` (a full page load), with the two lint rules that object switched off line by line and the reason written beside them. Landing markup was converted from HTML to JSX by a script and kept as a server component; its behaviour (theme, menu, tabs, hero animation, savings calculator, demo dialog) is one client component that only attaches listeners and removes them on unmount. The placeholder logo in the bundle was replaced with the real ChatGPT-made logo: the icon was cut out of the full PNG and its navy background made transparent (each pixel un-composited off the background colour, so the glow keeps its real colour instead of a dark fringe), giving `public/brand/logo-mark.png` (128px, used on the pages) and `app/icon.png` (512px, the browser tab icon). The old `favicon.ico` was removed so the tab shows it; the full original stays in `public/brand/repairscribe-logo.png`. Tool pages' Home link now goes to `/app`. Checked: typecheck, lint, 421 tests, `npm run build`, and screenshots in headless Chrome via the DevTools protocol at 1440px and an emulated 390px phone in both themes - no horizontal scroll on any page. Not verified: real devices, and Safari.
+- HERO REDESIGN, at the user's request after comparing with a reference site: the two-column hero (headline left, paragraph and three equal buttons right) read as crowded, so it is now one centred column - an eyebrow line, a two-line headline whose second line ("Turned into approved work.") is in the brand gradient behind a tilted icon tile, one sentence of copy, and the three calls to action merged into a single pill-shaped bar where "Book a demo" is the only filled button and "See how it works" / "Reduce costs" are quieter links beside it. The first headline line was shortened to "Every fault, every meter flag." so the headline stays two lines at 1440px instead of three. The square grid behind the hero became dotted glow fields on both edges, faded to 30% on phones so they do not sit behind the paragraph. On phones the bar stacks with the main button on top. Checked by screenshots at 1440px, 820px and an emulated 390px phone, dark and light, no horizontal scroll.
+- HERO BACKGROUND ANIMATION, from a reference image the user supplied: `app/(site)/HeroCanvas.tsx` draws a twisting ribbon of 42 thin wave lines (one shared shape, each line shifted in phase, so it reads as a ribbon) and a drifting network of 28-90 nodes, scaled to the screen area, that link with fading lines when within 150px, in the brand cyan-to-violet with a separate light-theme palette. It replaces the dotted edge fields. Cost controls: one canvas, pixel ratio capped at 2, no work while the hero is off screen or the tab is hidden, and a single still frame under prefers-reduced-motion; a theme change repaints it in the new colours. Readability: a CSS mask dims it behind the headline. Checked: screenshots in both themes and on an emulated phone, and a frame hash taken one second apart differs, so it really animates. Not measured: frame rate or battery on low-end phones.

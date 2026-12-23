@@ -303,7 +303,7 @@ export default function ChatPage() {
             </p>
           </div>
           <Link
-            href="/"
+            href="/app"
             className="flex shrink-0 items-center gap-1.5 rounded-full bg-white/20 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-white/30"
           >
             <HomeIcon />
